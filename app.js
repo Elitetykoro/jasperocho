@@ -363,6 +363,7 @@ $("#fileInput").onchange = async e => {
 };
 
 /* ================= OCHO ================= */
+const REDUCED = matchMedia("(prefers-reduced-motion: reduce)").matches;
 const CN = { skip: "Skip", reverse: "Reverse", draw2: "Draw Two", draw4: "Draw Four", xray: "XRay", shield: "Shield", deadred: "Dead Red", ghost: "Ghost", thief: "Thief", poison: "Poison" };
 const SYM = { skip: "\u2298", reverse: "\u21C4", draw2: "+2", draw4: "+4", xray: "X-Ray", shield: "Shield", deadred: "Dead Red", ghost: "Ghost", thief: "Thief", poison: "Poison" };
 const CHAOS = ["deadred", "ghost", "thief", "poison"];
@@ -399,11 +400,11 @@ function endHtml(p) {
 }
 
 /* ---- table: the shell is built once, then everything is updated in place (no innerHTML rebuilds = no flicker/lag) ---- */
-const gshell = () => `<div class="gtop"><button class="round" id="gMin" aria-label="Minimize">&#8249;</button><b id="gTitle"></b><small class="ver">build 10</small><button class="round" id="gChatBtn" aria-label="Chat"><svg viewBox="0 0 24 24"><path d="M4 5h16v11H9l-5 4V5Z"/></svg></button><span class="gdir" id="gDir" title="Direction"></span></div>
+const gshell = () => `<div class="gtop"><button class="round" id="gMin" aria-label="Minimize">&#8249;</button><b id="gTitle"></b><small class="ver">build 11</small><button class="round" id="gChatBtn" aria-label="Chat"><svg viewBox="0 0 24 24"><path d="M4 5h16v11H9l-5 4V5Z"/></svg></button><span class="gdir" id="gDir" title="Direction"></span></div>
 <div class="stage" id="stage"><div id="seats"></div><div class="center"><div class="pend" id="pend">+2</div><div class="piles"><button class="pile" id="drawPile" aria-label="Draw card">${backHtml()}</button><div class="pilebox" id="pilebox"></div></div><div class="status" id="status"></div><div class="gline" id="gline"></div></div></div>
 <div class="mine-area"><div class="hand" id="hand"></div><div class="me" id="me"><div class="tmw"></div><div class="avw"></div><span class="mn"></span></div></div>
 <div id="govs"></div>`;
-function resetTable() { $("#gBody").innerHTML = ""; S.hEls = new Map(); S.pEls = new Map(); S.sEls = new Map(); S.opt = null; S.myFlown = null; }
+function resetTable() { $("#gBody").innerHTML = ""; S.hEls = new Map(); S.pEls = new Map(); S.sEls = new Map(); S.opt = null; S.myFlown = null; S.handInit = false; S.wasMine = false; }
 
 // Played cards land with a small, fixed (per card) offset + tilt so the pile looks real and the animation target is exact.
 const slot = id => ({ rot: ((id * 37) % 23) - 11, dx: ((id * 17) % 15) - 7, dy: ((id * 29) % 15) - 7 });
@@ -454,7 +455,7 @@ function updPile(p) {
 
 // Hand: cards are kept as the same DOM elements between updates, only moved/toggled (images never reload).
 function updHand(p, myTurn) {
-  const h = p.hand, cut = Math.ceil(h.length / 2), rows = h.length > 10 ? [h.slice(0, cut), h.slice(cut)] : [h], W = Math.min(innerWidth, 520) - 20, host = $("#hand"), keep = new Set();
+  const h = p.hand, cut = Math.ceil(h.length / 2), rows = h.length > 10 ? [h.slice(0, cut), h.slice(cut)] : [h], W = Math.min(innerWidth, 520) - 20, host = $("#hand"), keep = new Set(), fresh = [], first = !S.handInit;
   while (host.children.length < rows.length) { const r = document.createElement("div"); r.className = "hrow"; host.appendChild(r); }
   while (host.children.length > rows.length) host.lastChild.remove();
   rows.forEach((r, ri) => {
@@ -462,14 +463,18 @@ function updHand(p, myTurn) {
     r.forEach((c, i) => {
       keep.add(c.id);
       let el = S.hEls.get(c.id);
-      if (!el) { const t = document.createElement("div"); t.innerHTML = cardHtml(c, "", `data-c="${c.id}"`); el = t.firstChild; S.hEls.set(c.id, el); }
+      if (!el) { const t = document.createElement("div"); t.innerHTML = cardHtml(c, "", `data-c="${c.id}"`); el = t.firstChild; S.hEls.set(c.id, el); if (p.status === "play" && (!first || h.length <= 8)) fresh.push(el); }
       if (rowEl.children[i] !== el) rowEl.insertBefore(el, rowEl.children[i] || null);
       el.style.marginLeft = (i ? step - 64 : 0) + "px";
-      el.classList.toggle("no", myTurn && !p.playable.includes(c.id));
+      const can = myTurn && p.playable.includes(c.id);
+      el.classList.toggle("yes", can);
+      el.classList.toggle("no", myTurn && !can);
       el.classList.toggle("sel", c.id === S.sel);
     });
   });
   for (const [id, el] of S.hEls) if (!keep.has(id)) { el.remove(); S.hEls.delete(id); }
+  S.handInit = true;
+  if (fresh.length) dealIn(fresh);
 }
 
 function updMe(myTurn, psn) {
@@ -498,7 +503,7 @@ function renderGame() {
   const opps = [...p.order.slice(mi + 1), ...p.order.slice(0, mi)];
   if (!myTurn || !p.playable.includes(S.sel)) S.sel = null;
   if (p.status === "done" && S.endGid !== p.gid) {
-    S.endGid = p.gid; S.endStage = 0; clearTimeout(S.endT);
+    S.endGid = p.gid; S.endStage = 0; clearTimeout(S.endT); confetti();
     S.endT = setTimeout(() => { if (S.endStage === 0) { S.endStage = 1; renderGame(); } }, 3500);
   }
   $("#gTitle").textContent = p.chaotic ? "Ocho Chaotic" : "Ocho";
@@ -510,12 +515,15 @@ function renderGame() {
   const st = $("#status");
   st.textContent = !live ? "" : myTurn ? (p.pending ? `Stack a +2 / +4, play a Shield, or take ${p.pending}` : "Your turn") : `${nick(p.turn)}'s turn`;
   st.classList.toggle("mine", myTurn);
+  if (myTurn && !S.wasMine && !REDUCED) st.animate([{ scale: .6, opacity: 0 }, { scale: 1.15, opacity: 1, offset: .6 }, { scale: 1 }], { duration: 420, easing: "ease-out" });
+  S.wasMine = myTurn;
   $("#gline").textContent = lastText(p.last);
   updHand(p, myTurn);
   updMe(myTurn, p.order[mi]?.poison);
   updOverlays(p);
   runFx(p);
   animLast(p);
+  placeFeed();
 }
 
 $("#game").onclick = e => {
@@ -531,12 +539,16 @@ $("#game").onclick = e => {
     if (!col.dataset.col) { S.pick = null; return renderGame(); }
     return playCard(S.pick, col.dataset.col);
   }
-  if (e.target.closest("#drawPile")) return myTurn ? gameAct({ type: "draw" }) : toast("Not your turn");
+  if (e.target.closest("#drawPile")) {
+    if (!myTurn) return toast("Not your turn");
+    if (!REDUCED) $("#drawPile").animate([{ scale: .9 }, { scale: 1 }], { duration: 220, easing: "cubic-bezier(.2,1.6,.4,1)" });
+    return gameAct({ type: "draw" });
+  }
   const cd = e.target.closest("#hand [data-c]");
   if (cd) {
-    if (!myTurn) return toast("Not your turn");
+    if (!myTurn) { shake(cd); return toast("Not your turn"); }
     const c = p.hand.find(x => x.id === +cd.dataset.c);
-    if (!c || !p.playable.includes(c.id)) return toast("You can't play that card");
+    if (!c || !p.playable.includes(c.id)) { shake(cd); return toast("You can't play that card"); }
     if (S.sel !== c.id) { S.sel = c.id; return renderGame(); }
     if (c.c === "wild") { S.pick = c.id; return renderGame(); }
     return playCard(c.id);
@@ -555,7 +567,7 @@ async function playCard(id, color) {
   S.busy = true; S.pick = null; S.sel = null; S.myFlown = id;
   const from = el.getBoundingClientRect();
   el.style.visibility = "hidden";
-  S.opt = { id, el: fly(cardHtml(c), from, pileTarget(id), 0, null, slot(id).rot, true) };
+  S.opt = { id, el: fly(cardHtml(c), from, pileTarget(id), 0, null, slot(id).rot, true, () => landFx(c, color)) };
   renderGame();
   const r = await api("ocho/act", { gid: p.gid, type: "play", cardId: id, color });
   S.busy = false;
@@ -581,7 +593,7 @@ setInterval(() => {
 
 /* card animations: a card arcs between a hand and the piles (all cards are the same size) */
 const mid = r => [r.left + r.width / 2, r.top + r.height / 2];
-function fly(html, from, to, delay = 0, onDone, rot = 0, keep = false) {
+function fly(html, from, to, delay = 0, onDone, rot = 0, keep = false, land) {
   const el = document.createElement("div"); el.className = "fly"; el.innerHTML = html;
   const [fx, fy] = mid(from), [tx, ty] = mid(to), dx = tx - fx, dy = ty - fy, mr = (Math.random() - .5) * 10;
   el.style.left = fx - 32 + "px"; el.style.top = fy - 64 + "px";
@@ -589,11 +601,11 @@ function fly(html, from, to, delay = 0, onDone, rot = 0, keep = false) {
   const end = `translate(${dx}px,${dy}px) rotate(${rot}deg) scale(1)`;
   const a = el.animate([
     { transform: "translate(0,0) rotate(0deg) scale(1)", offset: 0 },
-    { transform: `translate(${dx * .5}px,${dy * .5 - 22}px) rotate(${mr}deg) scale(1.08)`, offset: .5 },
+    { transform: `translate(${dx * .5}px,${dy * .5 - 30}px) rotate(${mr}deg) scale(1.16)`, offset: .5 },
     { transform: end, offset: 1 },
   ], { duration: 400, delay, easing: "cubic-bezier(.3,.1,.2,1)", fill: "both" });
   // keep=true: the card stays exactly on the pile until the real pile card takes over (no gap while the server answers)
-  a.onfinish = keep ? () => { el.style.transform = end; a.cancel(); } : () => { el.remove(); onDone && onDone(); };
+  a.onfinish = () => { land && land(); if (keep) { el.style.transform = end; a.cancel(); } else { el.remove(); onDone && onDone(); } };
   return el;
 }
 const seatRect = pid => (pid === S.me ? $("#hand") : $(`.seat[data-pid="${pid}"] .fan`))?.getBoundingClientRect();
@@ -604,8 +616,67 @@ function animLast(p) {
   if (l.type === "play") {
     if (l.pid === S.me && S.myFlown === l.card.id) { S.myFlown = null; return; } // already flew when tapped
     const topEl = S.pileTop;
-    if (seat && topEl) { topEl.style.visibility = "hidden"; fly(cardHtml(l.card), seat, pileTarget(l.card.id), 0, () => { topEl.style.visibility = ""; }, slot(l.card.id).rot); }
-  } else if (pile && seat) for (let i = 0; i < Math.min(l.n, 4); i++) fly(backHtml(), pile, seat, i * 110);
+    if (seat && topEl) { topEl.style.visibility = "hidden"; fly(cardHtml(l.card), seat, pileTarget(l.card.id), 0, () => { topEl.style.visibility = ""; }, slot(l.card.id).rot, false, () => landFx(l.card, p.color)); }
+  } else if (pile && seat && l.pid !== S.me) for (let i = 0; i < Math.min(l.n, 4); i++) fly(backHtml(), pile, seat, i * 110);
+}
+
+/* ---------- effects: everything is Web Animations, so nothing can leave the table in a broken state ---------- */
+const FXC = { red: "#ff4040", yellow: "#ffd21a", green: "#34c25c", blue: "#3f8cff" }, RAINBOW = Object.values(FXC);
+const fxEl = (cls, css) => { const e = document.createElement("i"); e.className = cls; e.style.cssText = css; $("#game").appendChild(e); return e; };
+function shake(el) { if (!REDUCED) el.animate([{ translate: "0" }, { translate: "-6px" }, { translate: "6px" }, { translate: "-4px" }, { translate: "3px" }, { translate: "0" }], { duration: 320, easing: "ease-out" }); }
+function ring(x, y, col, to = 2.6, ms = 520) {
+  const e = fxEl("fxp", `left:${x - 36}px;top:${y - 36}px;width:72px;height:72px;border:4px solid ${col};box-shadow:0 0 18px ${col},inset 0 0 14px ${col}`);
+  e.animate([{ scale: .35, opacity: .95 }, { scale: to, opacity: 0 }], { duration: ms, easing: "cubic-bezier(.1,.7,.3,1)" }).onfinish = () => e.remove();
+}
+function sparks(x, y, cols, n, dist) {
+  for (let i = 0; i < n; i++) {
+    const ang = (i / n) * 6.283 + Math.random() * .5, d = dist * (.6 + Math.random() * .6), s = 5 + Math.random() * 5;
+    const e = fxEl("fxp", `left:${x - s / 2}px;top:${y - s / 2}px;width:${s}px;height:${s}px;background:${cols[i % cols.length]};box-shadow:0 0 8px ${cols[i % cols.length]}`);
+    e.animate([{ translate: "0 0", scale: 1, opacity: 1 }, { translate: `${Math.cos(ang) * d}px ${Math.sin(ang) * d}px`, scale: .2, opacity: 0 }], { duration: 480 + Math.random() * 260, easing: "cubic-bezier(.1,.8,.3,1)" }).onfinish = () => e.remove();
+  }
+}
+function wash(x, y, col) {
+  const e = fxEl("fxp", `left:${x - 70}px;top:${y - 70}px;width:140px;height:140px;background:radial-gradient(circle,${col} 0%,${col}55 38%,transparent 70%)`);
+  e.animate([{ scale: .3, opacity: .85 }, { scale: 5.5, opacity: 0 }], { duration: 800, easing: "cubic-bezier(.2,.6,.3,1)" }).onfinish = () => e.remove();
+}
+// Impact when a card lands on the pile. Plain cards get a coloured ring + sparks; wilds flood the table with the chosen colour.
+function landFx(c, color) {
+  if (REDUCED) return;
+  const box = $("#pilebox")?.getBoundingClientRect(); if (!box) return;
+  const [x, y] = mid(box), col = FXC[color] || FXC[c.c] || "#fff";
+  ring(x, y, col);
+  if (c.c === "wild") { wash(x, y, col); sparks(x, y, RAINBOW, 16, 100); setTimeout(() => ring(x, y, col, 3.6, 650), 90); }
+  else sparks(x, y, [col, "#fff"], 9, 70);
+  if (["draw2", "draw4", "deadred"].includes(c.k)) $("#stage")?.animate([{ translate: "0 0" }, { translate: "-7px 2px" }, { translate: "6px -2px" }, { translate: "-4px 1px" }, { translate: "0 0" }], { duration: 360 });
+  if (c.k === "reverse") $("#gDir")?.animate([{ rotate: "0deg", scale: 1 }, { rotate: "360deg", scale: 1.7, offset: .5 }, { rotate: "720deg", scale: 1 }], { duration: 700, easing: "ease-in-out" });
+}
+// Cards you draw leave the draw pile face-down, flip in mid-air and settle into your hand.
+function dealIn(els) {
+  const pile = $("#drawPile .card")?.getBoundingClientRect();
+  if (!pile || REDUCED) return;
+  const [px, py] = mid(pile);
+  els.forEach((el, i) => {
+    const [cx, cy] = mid(el.getBoundingClientRect()), dx = px - cx, dy = py - cy;
+    const back = document.createElement("div"); back.className = "flipback"; back.innerHTML = backHtml(); el.appendChild(back);
+    const o = { duration: 520, delay: Math.min(i, 7) * 90, easing: "cubic-bezier(.25,.8,.3,1)", fill: "both" };
+    el.style.zIndex = 20;
+    back.animate([{ opacity: 1, offset: 0 }, { opacity: 1, offset: .49 }, { opacity: 0, offset: .5 }, { opacity: 0, offset: 1 }], o);
+    const a = el.animate([
+      { translate: `${dx}px ${dy}px`, scale: "1 1", rotate: "-12deg", offset: 0 },
+      { translate: `${dx * .45}px ${dy * .45 - 46}px`, scale: "0.04 1.12", rotate: "-4deg", offset: .5 },
+      { translate: "0px 0px", scale: "1 1", rotate: "0deg", offset: 1 },
+    ], o);
+    a.onfinish = () => { a.cancel(); back.remove(); el.style.zIndex = ""; el.animate([{ scale: 1.1 }, { scale: 1 }], { duration: 160, easing: "ease-out" }); };
+  });
+}
+function confetti() {
+  if (REDUCED) return;
+  const cols = [...RAINBOW, "#fff", "#ffd91a"];
+  for (let i = 0; i < 48; i++) {
+    const w = 6 + Math.random() * 6;
+    const e = fxEl("cf", `left:${Math.random() * innerWidth}px;top:-16px;width:${w}px;height:${w * 1.6}px;background:${cols[i % cols.length]}`);
+    e.animate([{ translate: "0 0", rotate: "0deg" }, { translate: `${(Math.random() - .5) * 180}px ${innerHeight + 40}px`, rotate: `${(Math.random() - .5) * 1000}deg` }], { duration: 1800 + Math.random() * 1500, delay: Math.random() * 500, easing: "cubic-bezier(.3,.2,.5,1)", fill: "backwards" }).onfinish = () => e.remove();
+  }
 }
 
 /* special cards: no pop-ups. Only the Blue Ghost tie-break wheel is shown, because it decides who loses */
@@ -628,10 +699,17 @@ function spinWheel(f) {
   step();
 }
 
-/* in-game chat: the panel is opened from the top bar; incoming messages float over the sender's seat and never take taps */
+/* in-game chat: the input opens from the top-bar button but sits at the bottom. Messages (and stickers) always stack on the left,
+   just above your hand; each new one slides in at the bottom and older ones glide up. They never take taps. */
+function placeFeed() {
+  const f = $("#gchat"); if (!f) return;
+  const m = $(".mine-area")?.getBoundingClientRect(), c = $("#gcomp"), top = c && !c.hidden ? c.getBoundingClientRect().top : Infinity;
+  f.style.setProperty("--fb", Math.max(8, innerHeight - Math.min(m ? m.top : innerHeight - 170, top) + 6) + "px");
+}
 function toggleGChat(force) {
   const c = $("#gcomp"), open = force !== undefined ? force : c.hidden;
   c.hidden = !open; if (!open) $("#gcMenu").hidden = true;
+  placeFeed();
 }
 async function sendG() {
   const i = $("#gcIn"), text = i.value.trim(); if (!text) return;
@@ -640,16 +718,26 @@ async function sendG() {
 }
 $("#gcIn").onkeydown = e => { if (e.key === "Enter") sendG(); };
 $("#gcSend").onclick = sendG;
-$("#gcStk").onclick = () => { const m = $("#gcMenu"); m.hidden = !m.hidden; };
+$("#gcStk").onclick = () => { const m = $("#gcMenu"); m.hidden = !m.hidden; placeFeed(); };
 $("#gcMenu").onclick = stickerClick(() => toggleGChat(false));
+if (window.visualViewport) { // keep the bottom input above the on-screen keyboard
+  const kb = () => { const v = visualViewport; document.documentElement.style.setProperty("--kb", Math.max(0, innerHeight - v.height - v.offsetTop) + "px"); placeFeed(); };
+  visualViewport.addEventListener("resize", kb); visualViewport.addEventListener("scroll", kb);
+}
 function spawnBubble(c) {
-  const mine = c.from === S.me, a = mine ? $("#me .avw") : $(`.seat[data-pid="${c.from}"] .avw`), r = a?.getBoundingClientRect();
-  if (!r) return;
-  const b = document.createElement("div"); b.className = "gb " + (mine ? "mine" : "opp");
-  b.innerHTML = `<div class="gbi">${c.type === "sticker" ? `<img src="${S.stickerBase}${encodeURIComponent(c.sticker)}" alt="" onerror="stkErr(this)">` : esc(String(c.text).slice(0, 80))}</div>`;
-  if (mine) { b.style.left = r.right + 10 + "px"; b.style.top = r.top - 36 + "px"; } // beside my avatar, clear of my cards
-  else { b.style.left = r.left + r.width / 2 + "px"; b.style.top = r.top - 6 + "px"; }
-  $("#gchat").appendChild(b); setTimeout(() => b.remove(), 4200);
+  const host = $("#gchat"), p = player(c.from); if (!host) return;
+  placeFeed();
+  while (host.children.length >= 5) host.firstChild.remove();
+  const kids = [...host.children], before = kids.map(k => k.getBoundingClientRect().top);
+  const m = document.createElement("div"); m.className = "gm" + (c.from === S.me ? " mine" : "");
+  const body = c.type === "sticker" ? `<img class="gms" src="${S.stickerBase}${encodeURIComponent(c.sticker)}" alt="" onerror="stkErr(this)">` : `<div class="gbi">${esc(String(c.text).slice(0, 120))}</div>`;
+  m.innerHTML = `<span class="gmav">${avatar(p, 28)}</span><div class="gmb"><small>${c.from === S.me ? "You" : esc(p?.nick)}</small>${body}</div>`;
+  host.appendChild(m);
+  if (!REDUCED) {
+    kids.forEach((k, i) => { const d = before[i] - k.getBoundingClientRect().top; if (d) k.animate([{ translate: `0 ${d}px` }, { translate: "0 0" }], { duration: 280, easing: "cubic-bezier(.2,.9,.3,1)" }); });
+    m.animate([{ translate: "0 22px", scale: ".85", opacity: 0 }, { translate: "0 0", scale: "1", opacity: 1 }], { duration: 280, easing: "cubic-bezier(.2,1.3,.4,1)" });
+  }
+  setTimeout(() => { if (!m.isConnected) return; m.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 300 }).onfinish = () => m.remove(); }, 6000);
 }
 function chatFx() {
   const ch = S.data?.chat || [], p = S.data?.play, latest = ch.length ? ch[ch.length - 1].id : null;
