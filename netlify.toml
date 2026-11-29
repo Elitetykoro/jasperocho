@@ -1,0 +1,23 @@
+[build]
+  command = "node build-stickers.js"
+  publish = "."
+
+[functions]
+  directory = "netlify/functions"
+
+# keep project files out of the public site
+[[redirects]]
+  from = "/netlify/*"
+  to = "/404.html"
+  status = 404
+  force = true
+[[redirects]]
+  from = "/Assets/*"
+  to = "/404.html"
+  status = 404
+  force = true
+[[redirects]]
+  from = "/players.json"
+  to = "/404.html"
+  status = 404
+  force = true

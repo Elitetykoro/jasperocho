@@ -1,0 +1,9 @@
+{
+  "name": "plato-remake",
+  "private": true,
+  "scripts": {
+    "stickers": "node build-stickers.js",
+    "dev": "node build-stickers.js && netlify dev"
+  },
+  "dependencies": { "@netlify/blobs": "^8.1.0" }
+}

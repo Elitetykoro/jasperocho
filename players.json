@@ -1,0 +1,53 @@
+{
+  "appName": "420 Clubhuis",
+  "players": [
+    {
+      "id": "jaklaa",
+      "name": "Jaklaa"
+    },
+    {
+      "id": "jasper",
+      "name": "Jasper"
+    },
+    {
+      "id": "daniel",
+      "name": "Daniel"
+    },
+    {
+      "id": "sirito",
+      "name": "Sirito"
+    },
+    {
+      "id": "tykoro",
+      "name": "Tykoro"
+    },
+    {
+      "id": "vlad",
+      "name": "Vlad"
+    },
+    {
+      "id": "jari",
+      "name": "Jari"
+    },
+    {
+      "id": "storm",
+      "name": "Storm"
+    },
+    {
+      "id": "isa",
+      "name": "Isa"
+    },
+    {
+      "id": "wolf",
+      "name": "Wolf"
+    },
+    {
+      "id": "jazz",
+      "name": "Jazz"
+    },
+    {
+      "id": "guest",
+      "name": "Guest"
+    }
+  ]
+}
