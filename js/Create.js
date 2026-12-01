@@ -3,10 +3,10 @@
    Moved out of lobby.js. Load order in index.html: core, lobby, create, ocho, boot.
    Uses (from other files, at call time only): $, S, api, esc, avatar, toast, poll, setTab, openSheet, closeSheet, cardErr (lobby/core), cardHtml (ocho). */
 
-const cover = id => `<span class="cover"><img src="/games/${id === "ocho" ? "Ocho" : esc(id)}/Cover.png" alt="" onerror="cardErr(this)"></span>`;
+const cover = id => `<span class="cover"><img src="/games/${id === "ocho" ? "Ocho" : id === "imposter" ? "Imposter" : esc(id)}/Cover.png" alt="" onerror="cardErr(this)"></span>`;
 
 function openNewGame(target) {
-  const types = S.data.gameTypes;
+  const types = S.data.gameTypes.filter(t => !(target && t.id === "imposter")); // imposter needs 3+ players, so no 1v1
   openSheet(`<div class="modal"><div class="sheet-title">${target ? "Challenge to 1v1" : "Choose a game"}</div>${types.map(t => `<button class="gt" data-t="${t.id}">${cover(t.id)}<span><b>${esc(t.name)}</b><small>${esc(t.desc || "")}</small></span></button>`).join("")}</div>`, "center");
   $("#sheet").onclick = e => {
     if (e.target === $("#sheet")) return closeSheet();
@@ -33,6 +33,7 @@ const loadPrefs = () => { try { return { ...PREF0, ...JSON.parse(localStorage.ge
 const savePrefs = p => { try { localStorage.setItem("ochoprefs:" + S.me, JSON.stringify(p)); } catch {} };
 
 function gameSettings(type, target) {
+  if (type === "imposter") return imposterSettings(S.data.gameTypes.find(x => x.id === type));
   const t = S.data.gameTypes.find(x => x.id === type), pr = loadPrefs();
   let size = target ? 2 : pr.size, mode = pr.mode, team = target ? false : pr.team, blitz = pr.blitz, custom = loadDeck(pr);
   const save = () => savePrefs({ size: target ? pr.size : size, mode, team: target ? pr.team : team, blitz, custom });
@@ -86,5 +87,33 @@ function deckEditor(type, target, start, players) {
     if (e.target.closest("[data-ok]")) return deckProblem(c, players) ? null : back(true);
     const s = e.target.closest("[data-k]");
     if (s) { const k = s.dataset.k, sc = $(".modal.deck").scrollTop; c[k] = Math.max(0, Math.min(dmax(k), c[k] + +s.dataset.d)); draw(); $(".modal.deck").scrollTop = sc; }
+  };
+}
+
+/* Guess the Imposter: number of imposters (1-3) and anonymous voting. There is no player limit: the host presses Play in the Games tab. Remembered per player. */
+function imposterSettings(t) {
+  let pr = {}; try { pr = JSON.parse(localStorage.getItem("impprefs:" + S.me) || "{}"); } catch {}
+  let imps = Math.min(3, Math.max(1, pr.imps | 0 || 1)), anon = pr.anon !== false;
+  const save = () => { try { localStorage.setItem("impprefs:" + S.me, JSON.stringify({ imps, anon })); } catch {} };
+  const draw = () => {
+    $("#sheet").innerHTML = `<div class="modal"><div class="gtop2"><button class="round" data-back="1" aria-label="Back">&#8249;</button>${cover("imposter")}<b>${esc(t.name)}</b></div>
+      <div class="set-l">Imposters</div><div class="seg">${[1, 2, 3].map(n => `<button data-i="${n}" class="${n === imps ? "on" : ""}">${n}</button>`).join("")}</div>
+      <p class="hint">${imps === 1 ? "Needs 3 or more players." : `Needs at least ${imps * 2 + 1} players, so there are always more regular players than imposters.`} The host presses Play when everyone has joined.</p>
+      <div class="set-l">Voting</div><div class="seg two"><button data-a="1" class="${anon ? "on" : ""}">Anonymous</button><button data-a="0" class="${!anon ? "on" : ""}">Show who voted</button></div>
+      <p class="hint">${anon ? "Everybody only sees how many votes each player got." : "Everybody sees who voted for whom."}</p>
+      <button class="btn" data-go="1">Create game</button></div>`;
+  };
+  draw();
+  $("#sheet").onclick = async e => {
+    if (e.target === $("#sheet")) return closeSheet();
+    if (e.target.closest("[data-back]")) return openNewGame();
+    const i = e.target.closest("[data-i]"), a = e.target.closest("[data-a]");
+    if (i) { imps = +i.dataset.i; save(); return draw(); }
+    if (a) { anon = a.dataset.a === "1"; save(); return draw(); }
+    if (e.target.closest("[data-go]")) {
+      save(); closeSheet();
+      const r = await api("game/create", { type: "imposter", imposters: imps, anon });
+      if (!r.error) { await poll(); setTab("games"); }
+    }
   };
 }

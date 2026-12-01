@@ -1,0 +1,39 @@
+/* Guess the Imposter table (js/imposter.js). Chat bar and feed are not used in this game: everybody sits together. */
+#game.imp #gcomp,#game.imp #gchat{display:none}
+#game.imp #gBody{padding-bottom:calc(var(--sab) + 12px)}
+#imp{flex:1;min-height:0;overflow-y:auto;padding:10px 16px 20px;display:flex;flex-direction:column;gap:14px}
+#iMain{display:flex;flex-direction:column;gap:12px}
+.itm{position:relative;height:22px;border-radius:11px;background:rgba(0,0,0,.45);overflow:hidden;flex:none}
+.itm .ibar{display:block;height:100%;width:100%;background:#4caf50}
+.itm .isec{position:absolute;inset:0;display:grid;place-items:center;font-size:12px;font-weight:700;text-shadow:0 1px 2px #000}
+.ititle{font-size:22px;font-weight:700;text-align:center}
+.isub{color:var(--soft);text-align:center;font-size:14px;margin:0}
+.isub b{color:var(--text)}
+.irole{border-radius:18px;padding:16px;background:var(--card2);display:flex;flex-direction:column;align-items:center;gap:4px;text-align:center}
+.irole small{color:var(--soft);font-size:13px}
+.irole b{font-size:30px;letter-spacing:.5px;word-break:break-word}
+.irole span{font-size:15px}
+.irole i{font-size:11px;color:var(--soft);font-style:normal}
+.irole.regular{background:#1f4d36}
+.irole.imposter{background:#6a1f25}
+.ichips{display:flex;flex-wrap:wrap;gap:12px;justify-content:center}
+.ichip{position:relative;display:flex;flex-direction:column;align-items:center;gap:4px;width:64px;font-size:12px}
+.ichip span{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ichip .mk{position:absolute;top:-4px;right:6px;width:18px;height:18px;border-radius:50%;background:#2f9e4f;display:grid;place-items:center;font-size:11px;font-style:normal;font-weight:700}
+.ichip.cur .av{box-shadow:0 0 0 3px var(--blue-t)}
+.ichip.win .av{box-shadow:0 0 0 3px var(--win)}
+.il{display:flex;flex-direction:column;gap:6px;font-size:14px;font-weight:700;color:var(--soft)}
+.il input{background:var(--card2);border:1px solid var(--line);border-radius:12px;padding:13px;font-size:17px;font-weight:600;color:var(--text);outline:none}
+.il input:focus{border-color:var(--blue-t)}
+#imp .btn.big{padding:20px;font-size:18px}
+.ivote{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.ivote button{display:flex;flex-direction:column;align-items:center;gap:6px;padding:12px 4px;border-radius:16px;background:var(--card2);font-size:13px;font-weight:600;min-width:0}
+.ivote button span{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ivote button.on{background:var(--blue)}
+.ivote button:disabled:not(.on){opacity:.45}
+.itally{display:flex;flex-direction:column;gap:8px}
+.irow{display:flex;align-items:center;gap:10px;background:rgba(0,0,0,.3);border-radius:14px;padding:8px 12px}
+.irow span{flex:1;color:var(--soft);font-size:12px}
+.irow em{font-style:normal;font-weight:700;font-size:20px}
+.iguess{font-size:34px;font-weight:700;text-align:center;word-break:break-word}
+.iyn{display:flex;gap:10px}

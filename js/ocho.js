@@ -179,6 +179,7 @@ function renderGame() {
   const p = S.data?.play, g = $("#game");
   if (!p || S.gameHidden) { g.hidden = true; return; }
   g.hidden = false;
+  g.classList.toggle("imp", p.type === "imposter"); if (p.type === "imposter") return renderImp();
   if (!$("#stage")) { resetTable(); $("#gBody").innerHTML = gshell(); S.ovKey = null; }
   const live = p.status === "play", myTurn = live && p.turn === S.me;
   const mi = Math.max(0, p.order.findIndex(o => o.id === S.me));
@@ -214,7 +215,7 @@ function renderGame() {
 }
 
 $("#game").onclick = e => {
-  const p = S.data?.play; if (!p) return;
+  const p = S.data?.play; if (!p || p.type === "imposter") return;
   if (e.target.closest("#gcomp")) return;
   const myTurn = p.status === "play" && p.turn === S.me;
   if (e.target.closest("[data-next]")) { S.endStage = 1; return renderGame(); }

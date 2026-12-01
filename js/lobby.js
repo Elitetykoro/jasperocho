@@ -116,11 +116,11 @@ function renderGames() {
   $("#gamesList").innerHTML = list.map(g => {
     // the X (cancel) is always available: the host any time, and any player once the game has started
     const inGame = g.players.includes(S.me), canX = inGame && (g.host === S.me || g.started);
-    const slots = Array.from({ length: g.slots }, (_, i) => { const p = player(g.players[i]); return `<div class="slot">${avatar(p, 52)}<span>${p ? esc(p.nick) : ""}</span></div>`; }).join("");
-    const label = g.invited ? `1v1 vs ${esc(nick(g.invited))}` : `${g.players.length}/${g.slots}`;
+    const slots = Array.from({ length: g.open ? g.players.length : g.slots }, (_, i) => { const p = player(g.players[i]); return `<div class="slot">${avatar(p, 52)}<span>${p ? esc(p.nick) : ""}</span></div>`; }).join("");
+    const label = g.open ? `${g.players.length} player${g.players.length === 1 ? "" : "s"} \u00b7 ${g.opts?.imposters || 1} imposter${(g.opts?.imposters || 1) > 1 ? "s" : ""}` : g.invited ? `1v1 vs ${esc(nick(g.invited))}` : `${g.players.length}/${g.slots}`;
     const btn = g.started
       ? (inGame ? `<button class="btn" data-resume="${g.gid}">${g.done ? "View result" : "Resume game"}</button>` : `<div class="inprog">In progress</div>`)
-      : (inGame ? `<button class="btn ghost" data-leave="${g.gid}">Leave</button>` : `<button class="btn" data-join="${g.gid}">Join</button>`);
+      : (inGame ? (g.open && g.host === S.me ? `<button class="btn" data-start="${g.gid}">Play</button>` : `<button class="btn ghost" data-leave="${g.gid}">Leave</button>`) : `<button class="btn" data-join="${g.gid}">Join</button>`);
     return `<div class="game-card">${canX ? `<button class="x" data-cancel="${g.gid}" data-started="${g.started ? 1 : ""}" aria-label="Remove game"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>` : ""}<div class="gh ${canX ? "hx" : ""}"><span class="gn">${esc(g.name)}</span><span class="gs">${label}</span></div><div class="slots">${slots}</div>${btn}</div>`;
   }).join("");
 }
@@ -211,8 +211,9 @@ $("#chatList").onclick = e => {
 
 /* ---------- games tab ---------- */
 $("#gamesList").onclick = async e => {
-  const j = e.target.closest("[data-join]"), l = e.target.closest("[data-leave]"), c = e.target.closest("[data-cancel]"), r = e.target.closest("[data-resume]");
+  const j = e.target.closest("[data-join]"), l = e.target.closest("[data-leave]"), c = e.target.closest("[data-cancel]"), r = e.target.closest("[data-resume]"), st = e.target.closest("[data-start]");
   if (r) { S.playGid = r.dataset.resume; S.gameHidden = false; S.last.play = null; await poll(); return; }
+  if (st) { await api("game/start", { gid: st.dataset.start }); poll(); return; }
   if (c && c.dataset.started && !confirm("Cancel this game for everyone?")) return;
   if (j) await api("game/join", { gid: j.dataset.join });
   if (l) await api("game/leave", { gid: l.dataset.leave });

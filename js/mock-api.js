@@ -8,17 +8,19 @@
   const MAX_GAMES = 5; // games one player can be in at the same time
   const TYPES = [
     { id: "ocho", name: "Ocho", desc: "Match colors and numbers. Empty your hand to win." },
+    { id: "imposter", name: "Guess the Imposter", desc: "Find the imposter by the words they say. 3+ players." },
   ];
   const uid = () => Math.random().toString(36).slice(2, 10);
   const dmKey = (a, b) => [a, b].sort().join("|");
   const load = () => JSON.parse(localStorage.getItem(KEY) || '{"profiles":{},"wins":{},"chat":[],"games":[],"dms":{},"eng":{}}');
-  let cfg, E;
+  let cfg, E, I;
   const getCfg = async () => cfg || (cfg = await (await real(base + "players.json")).json());
   const getE = async () => E || (E = await import(base + "ocho-engine.mjs"));
+  const getI = async () => I || (I = await import(base + "imposter-engine.mjs"));
   const json = d => new Response(JSON.stringify(d), { headers: { "content-type": "application/json" } });
 
   async function handle(route, body, params) {
-    const c = await getCfg(), e = await getE(), s = load(), now = Date.now();
+    const c = await getCfg(), e = await getE(), im = await getI(), s = load(), now = Date.now();
     s.eng ||= {}; s.dms ||= {}; s.chat ||= []; s.games ||= []; s.wins ||= {}; s.profiles ||= {};
     const WEEK = 6048e5; // chat and DMs older than a week are removed
     s.chat = s.chat.filter(m => now - m.ts < WEEK);
@@ -29,17 +31,18 @@
     const sayDm = (a, b, extra) => (s.dms[dmKey(a, b)] ||= []).push({ id: uid(), ts: now, ...extra });
     const activeCount = id => s.games.filter(g => !g.done && g.players.includes(id)).length;
     const save = () => { localStorage.setItem(KEY, JSON.stringify(s)); return { ok: true }; };
-    const start = g => { s.eng[g.gid] = e.createGame(g.players, g.opts, now); g.started = true; };
+    const start = g => { s.eng[g.gid] = (g.type === "imposter" ? im : e).createGame(g.players, g.opts, now); g.started = true; };
     const finish = g => {
       const eg = s.eng[g.gid]; if (eg.status !== "done" || eg.finalized) return;
       eg.finalized = true;
       const winners = eg.winners || [eg.winner]; // 2v2: both teammates win
       for (const w of winners) s.wins[w] = (s.wins[w] || 0) + 1;
-      say("result", { game: g.name, winner: eg.winner, winners, players: eg.order, left: Object.fromEntries(eg.order.map(id => [id, eg.hands[id].length])) }); g.done = true;
+      say("result", { game: g.name, winner: eg.winner, winners, players: eg.order, left: eg.hands ? Object.fromEntries(eg.order.map(id => [id, eg.hands[id].length])) : undefined }); g.done = true;
     };
 
     // Mock only: bots fill every empty slot straight away and the game starts.
     const fillBots = g => {
+      if (g.type === "imposter") return; // imposter games wait for the host to press Play
       for (const p of c.players) { if (g.players.length >= g.slots) break; if (!g.players.includes(p.id) && (!g.invited || g.invited === p.id)) g.players.push(p.id); }
       if (g.players.length >= g.slots) start(g);
     };
@@ -57,9 +60,12 @@
       const mine = mineAll.find(g => g.gid === gid) || mineAll.find(g => !g.done) || mineAll[0];
       if (mine) {
         const eg = s.eng[mine.gid];
+        if (mine.type === "imposter") { im.tick(eg, now); im.botStep(eg, eg.order.filter(x => x !== id), now); finish(mine); play = { gid: mine.gid, ...im.viewFor(eg, id, now) }; }
+        else {
         e.tick(eg, now);
         if (eg.status === "play" && eg.order[eg.turn] !== id && now - eg.turnStart > 900) { e.botMove(eg, now); finish(mine); }
         play = { gid: mine.gid, ...e.viewFor(eg, id, now) };
+        }
       }
       save();
       const games = s.games.filter(g => !g.invited || g.players.includes(id) || g.invited === id);
@@ -85,6 +91,11 @@
     } else if (route === "game/create") {
       if (activeCount(me) >= MAX_GAMES) return err("You can be in 5 games at most.");
       const t = TYPES.find(x => x.id === body.type) || TYPES[0], target = body.target && known(body.target) && body.target !== me ? body.target : null;
+      if (t.id === "imposter") {
+        const imps = Math.min(3, Math.max(1, parseInt(body.imposters) || 1));
+        s.games.push({ gid: uid(), type: "imposter", name: "Guess the Imposter", opts: { imposters: imps, anon: body.anon !== false }, host: me, slots: 99, open: true, players: [me], invited: null, createdAt: now });
+        return save();
+      }
       const mode = ["normal", "chaotic", "custom"].includes(body.mode) ? body.mode : "normal", team = !target && body.team === true;
       const slots = target ? 2 : team ? 4 : Math.min(8, Math.max(2, parseInt(body.size) || 2));
       let custom = null;
@@ -101,6 +112,13 @@
       if (g.players.length >= g.slots) return err("Game is full.");
       g.players.push(me);
       if (g.players.length === g.slots) start(g);
+    } else if (route === "game/start") {
+      // host presses Play. Mock only: bots fill the empty seats up to the minimum so you can always test.
+      const g = s.games.find(x => x.gid === body.gid);
+      if (!g || g.started || g.type !== "imposter" || g.host !== me) return err("Can't start this game.");
+      for (const p of c.players) { if (g.players.length >= im.minPlayers(g.opts.imposters)) break; if (!g.players.includes(p.id)) g.players.push(p.id); }
+      const er = im.startError(g.players.length, g.opts.imposters); if (er) return err(er);
+      start(g);
     } else if (route === "game/cancel") {
       // host can cancel any time; any player can cancel once the game has started
       const g = s.games.find(x => x.gid === body.gid);
@@ -118,6 +136,17 @@
     } else if (route === "ocho/close") {
       const g = s.games.find(x => x.gid === body.gid && x.done && x.players.includes(me));
       if (g) s.games = s.games.filter(x => x !== g); // bots never close, so drop the whole game
+    } else if (route === "imp/act") {
+      const g = s.games.find(x => x.gid === body.gid), eg = s.eng[body.gid];
+      if (!g || !eg || !eg.order.includes(me)) return err("You're not in this game.");
+      im.tick(eg, now);
+      const er = im.act(eg, me, body, now);
+      if (er) return err(er);
+      finish(g);
+      playOut = { gid: body.gid, ...im.viewFor(eg, me, now) };
+    } else if (route === "imp/close") {
+      const g = s.games.find(x => x.gid === body.gid && x.done && x.players.includes(me));
+      if (g) s.games = s.games.filter(x => x !== g);
     } else return err("not found");
     return playOut ? { ...save(), play: playOut } : save();
   }
