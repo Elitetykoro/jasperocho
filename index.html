@@ -7,7 +7,10 @@
 <title>Club</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Open+Sans:wght@400;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=11">
+<link rel="stylesheet" href="css/style.css?v=13">
+<link rel="stylesheet" href="css/picker.css?v=13">
+<link rel="stylesheet" href="css/composer.css?v=13">
+<link rel="stylesheet" href="css/game-log.css?v=13">
 </head>
 <body>
 
@@ -75,7 +78,7 @@
 </div>
 
 <div id="game" hidden><div id="gBody"></div>
-  <div id="gcomp" hidden>
+  <div id="gcomp">
     <div id="gcMenu" hidden></div>
     <div class="gc-row">
       <input id="gcIn" type="text" placeholder="Say something..." maxlength="200" autocomplete="off" enterkeyhint="send">
@@ -88,7 +91,10 @@
 <div id="sheet" class="overlay" hidden></div>
 <div id="toast" hidden></div>
 <input id="fileInput" type="file" accept="image/*" hidden>
-<script src="mock-api.js?v=11"></script>
-<script src="app.js?v=11"></script>
+<script src="js/mock-api.js?v=13"></script>
+<script src="js/core.js?v=13"></script>
+<script src="js/lobby.js?v=13"></script>
+<script src="js/ocho.js?v=13"></script>
+<script src="js/boot.js?v=13"></script>
 </body>
 </html>

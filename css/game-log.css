@@ -1,0 +1,7 @@
+/* Game results in the chat: a scatter of Ocho cards behind the log instead of flat grey (cards are added by rbgHtml() in js/lobby.js) */
+.result{position:relative;isolation:isolate;background:#1b2a30}
+.rbg{position:absolute;inset:0;z-index:-1;overflow:hidden;pointer-events:none}
+.rbg img{position:absolute;width:46px;height:92px;border-radius:6px;transform:translateX(-50%) rotate(var(--r,0deg));box-shadow:0 3px 8px rgba(0,0,0,.45)}
+.rbg::after{content:"";position:absolute;inset:0;background:radial-gradient(ellipse 72% 64% at 50% 46%,rgba(20,30,35,.92) 0 42%,rgba(20,30,35,.2) 100%)}
+.result .top{position:relative}
+.result h3{text-shadow:0 2px 6px rgba(0,0,0,.6)}

@@ -1,0 +1,9 @@
+/* Netlify's badge covers the bottom-right corner, so every input bar keeps its buttons on the LEFT and the text field on the right.
+   Applies to: home chat (.composer), DM thread (.composer), in-game chat (#gcomp). Pure ordering, no markup changes. */
+.composer>.ico,#gcomp .gc-row>.ico{order:0}
+#stickerBtn,#gcStk{order:1}
+.composer>.send,#gcSend{order:2}
+.composer>input,#gcIn{order:3}
+
+/* In-game chat is a permanent bar at the bottom: keep the table (hand) clear of it */
+#gBody{padding-bottom:calc(var(--sab) + 56px)}

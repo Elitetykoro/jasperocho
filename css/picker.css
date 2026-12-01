@@ -1,0 +1,11 @@
+/* "Who are you?" screen */
+#picker{padding:calc(var(--sat) + 36px) 16px 28px}
+#picker h1{font-size:28px;font-weight:700;margin:0 0 26px;text-align:center;letter-spacing:-.3px}
+#picker h1::after{content:"Tap your profile to continue";display:block;margin-top:5px;font-size:14px;font-weight:400;letter-spacing:0;color:var(--soft)}
+#pickList{grid-template-columns:repeat(3,1fr);gap:10px;max-width:440px}
+.pick{min-width:0;padding:16px 6px 12px;gap:9px;font-size:14px;border:1px solid var(--line);border-radius:20px;background:linear-gradient(180deg,var(--card2),var(--card))}
+.pick span{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pick:active{border-color:var(--blue-t);transform:scale(.96)}
+.pav{position:relative;display:block;width:64px;height:64px}
+.pav .pimg{position:absolute;inset:0}
+@media (max-width:330px){#pickList{grid-template-columns:repeat(2,1fr)}}

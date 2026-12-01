@@ -1,40 +1,79 @@
 // Ocho game engine. Pure logic, shared by the Netlify function and the local mock.
 export const COLORS = ["green", "yellow", "red", "blue"];
 export const TURN_MS = 30000;
+export const BLITZ_MS = 7000;
 const CHAOS = { red: "deadred", blue: "ghost", yellow: "thief", green: "poison" };
 const rnd = n => Math.floor(Math.random() * n);
 const shuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = rnd(i + 1); [a[i], a[j]] = [a[j], a[i]]; } return a; };
 const isNum = c => /^\d$/.test(c.k);
 const isStopper = c => c.k === "draw2" || c.k === "draw4" || c.k === "shield";
 
-function buildDeck(chaotic) {
+// Custom deck: how many of each card. Coloured cards are counted PER COLOUR (x4), wild cards in total.
+export const CUSTOM_KEYS = ["1","2","3","4","5","6","7","8","9","skip","reverse","draw2","draw4","shield","xray","deadred","ghost","thief","poison"];
+const WILD_KEYS = ["draw4","shield","xray"];
+export const defaultCustom = () => Object.fromEntries(CUSTOM_KEYS.map(k => [k, WILD_KEYS.includes(k) ? (k === "xray" ? 4 : 2) : /^(deadred|ghost|thief|poison)$/.test(k) ? 0 : 2]));
+export const customMax = () => 10;
+export const customTotal = c => CUSTOM_KEYS.reduce((t, k) => t + (c[k] || 0) * (WILD_KEYS.includes(k) ? 1 : 4), 0);
+// Returns { custom } (clean counts) or { error }.
+export function sanitizeCustom(raw, players) {
+  const c = {};
+  for (const k of CUSTOM_KEYS) c[k] = Math.max(0, Math.min(customMax(k), parseInt(raw?.[k]) || 0));
+  if (!"123456789".split("").some(k => c[k] > 0)) return { error: "Custom deck needs at least one number card." };
+  const need = players * 8 + 12;
+  if (customTotal(c) < need) return { error: `Custom deck is too small: ${customTotal(c)} cards, need at least ${need}.` };
+  return { custom: c };
+}
+
+function buildDeck(o) {
   const d = []; let id = 1;
   const add = (c, k, n) => { for (let i = 0; i < n; i++) d.push({ id: id++, c, k }); };
+  if (o.mode === "custom") {
+    const n = o.custom;
+    for (const c of COLORS) {
+      for (let k = 1; k <= 9; k++) add(c, String(k), n[k]);
+      for (const k of ["skip", "reverse", "draw2"]) add(c, k, n[k]);
+    }
+    for (const k of WILD_KEYS) add("wild", k, n[k]);
+    for (const [c, k] of Object.entries(CHAOS)) add(c, k, n[k]);
+    return shuffle(d);
+  }
   for (const c of COLORS) {
     for (let n = 1; n <= 9; n++) add(c, String(n), 2);
     add(c, "skip", 2); add(c, "reverse", 2); add(c, "draw2", 2);
   }
   add("wild", "draw4", 2); add("wild", "shield", 2); add("wild", "xray", 4);
-  if (chaotic) for (const [c, k] of Object.entries(CHAOS)) add(c, k, 2);
+  if (o.mode === "chaotic") for (const [c, k] of Object.entries(CHAOS)) add(c, k, 2);
   return shuffle(d);
 }
 
-export function createGame(ids, chaotic, now) {
-  const g = { chaotic: !!chaotic, order: shuffle([...ids]), hands: {}, deck: buildDeck(chaotic), discard: [], dir: 1, pending: 0, pendingFrom: null, poison: {}, reveals: {}, fx: null, last: null, status: "play", winner: null, seq: 0, turn: 0 };
+// opts: { mode: "normal"|"chaotic"|"custom", blitz, team (2v2, needs 4 players), custom }. A bare boolean still means "chaotic".
+export function createGame(ids, opts, now) {
+  const o = typeof opts === "object" && opts ? { ...opts } : { mode: opts ? "chaotic" : "normal" };
+  o.mode ||= "normal";
+  if (o.mode === "custom") { const r = sanitizeCustom(o.custom, ids.length); o.custom = r.custom || defaultCustom(); }
+  const team = !!o.team && ids.length === 4;
+  const sh = shuffle([...ids]);
+  // 2v2: seats alternate A,B,A,B, so teammates (index 0+2 and 1+3) always sit opposite each other, never next to each other.
+  const teams = team ? { [sh[0]]: 0, [sh[2]]: 0, [sh[1]]: 1, [sh[3]]: 1 } : null;
+  const chaotic = o.mode === "chaotic" || (o.mode === "custom" && ["deadred", "ghost", "thief", "poison"].some(k => o.custom[k] > 0));
+  const g = { mode: o.mode, chaotic, blitz: !!o.blitz, turnMs: o.blitz ? BLITZ_MS : TURN_MS, teams, order: sh, hands: {}, deck: buildDeck(o), discard: [], dir: 1, pending: 0, pendingFrom: null, poison: {}, reveals: {}, fx: null, last: null, drawEv: null, dq: null, status: "play", winner: null, winners: null, seq: 0, turn: 0 };
   ids.forEach(id => (g.hands[id] = []));
   for (let i = 0; i < 8; i++) for (const id of ids) g.hands[id].push(g.deck.pop());
   let t;
   do { t = g.deck.pop(); if (!isNum(t)) g.deck.unshift(t); } while (!isNum(t));
-  g.top = t; g.color = t.c; g.turnStart = now; g.deadline = now + TURN_MS;
+  g.top = t; g.color = t.c; g.turnStart = now; g.deadline = now + g.turnMs;
   return g;
 }
 
 const cur = g => g.order[g.turn];
 const nextIdx = (g, i, k = 1) => { const n = g.order.length; return (((i + g.dir * k) % n) + n) % n; };
-const setTurn = (g, i, now) => { g.turn = i; g.turnStart = now; g.deadline = now + TURN_MS; };
+const setTurn = (g, i, now) => { g.turn = i; g.turnStart = now; g.deadline = now + g.turnMs; };
+const mateOf = (g, id) => (g.teams ? g.order[(g.order.indexOf(id) + 2) % g.order.length] : null);
+const foes = (g, id) => g.order.filter(x => x !== id && x !== mateOf(g, id)); // who card effects can hit (never your teammate)
 const mkfx = (g, type, by, extra = {}) => ({ seq: ++g.seq, type, by, targets: [], ...extra });
 
 function draw(g, id, n) {
+  if (g.dq && n > 0) g.dq.push({ pid: id, n });
   for (let i = 0; i < n; i++) {
     if (!g.deck.length) g.deck = shuffle(g.discard.splice(0));
     if (!g.deck.length) break;
@@ -54,7 +93,18 @@ export function canPlay(g, card) {
   return card.c === "wild" || card.c === g.color || card.k === g.top.k;
 }
 
+// Every act() collects who had to draw how many cards (g.drawEv), so all players see the same "cards fly to X" animation.
 export function act(g, pid, a, now) {
+  g.dq = [];
+  const r = actInner(g, pid, a, now);
+  if (!r && g.dq.length) {
+    const m = new Map(); for (const d of g.dq) m.set(d.pid, (m.get(d.pid) || 0) + d.n);
+    g.drawEv = { seq: ++g.seq, items: [...m].map(([p, n]) => ({ pid: p, n })) };
+  }
+  g.dq = null;
+  return r;
+}
+function actInner(g, pid, a, now) {
   if (g.status !== "play") return "Game is over.";
   if (cur(g) !== pid) return "Not your turn.";
   const i = g.turn, n = g.order.length;
@@ -78,11 +128,11 @@ export function act(g, pid, a, now) {
 
   hand.splice(ci, 1);
   g.discard.push(g.top); g.top = card; g.color = color; g.fx = null;
-  g.last = { seq: ++g.seq, pid, type: "play", card };
-  if (!hand.length) { g.status = "done"; g.winner = pid; return null; }
+  g.last = { seq: ++g.seq, pid, type: "play", card, color };
+  if (!hand.length) { g.status = "done"; g.winner = pid; g.winners = g.teams ? [pid, mateOf(g, pid)] : [pid]; return null; }
 
   let nt = nextIdx(g, i);
-  const others = g.order.filter(x => x !== pid);
+  const others = foes(g, pid);
   switch (card.k) {
     case "skip": nt = nextIdx(g, i, 2); break;
     case "reverse": g.dir *= -1; nt = n === 2 ? i : nextIdx(g, i); break;
@@ -99,9 +149,15 @@ export function act(g, pid, a, now) {
       break;
     }
     case "xray": {
-      const r = {};
-      for (const o of others) if (g.hands[o].length) r[o] = g.hands[o][rnd(g.hands[o].length)];
-      g.reveals[pid] = r; g.fx = mkfx(g, "xray", pid);
+      // Reveals stack: every X-Ray shows one MORE card of each opponent's hand (cards you already saw stay visible while they are in that hand).
+      const mine = g.reveals[pid] ||= {};
+      for (const o of others) {
+        const seen = (mine[o] ||= []).filter(c => g.hands[o].some(h => h.id === c.id));
+        const left = g.hands[o].filter(h => !seen.some(c => c.id === h.id));
+        if (left.length) seen.push(left[rnd(left.length)]);
+        mine[o] = seen;
+      }
+      g.fx = mkfx(g, "xray", pid);
       break;
     }
     case "deadred": {
@@ -143,7 +199,7 @@ export function act(g, pid, a, now) {
   return null;
 }
 
-// Forced draw when the 30s turn timer runs out.
+// Forced draw when the turn timer (30s, or 7s in Blitz) runs out.
 export function tick(g, now) {
   if (g.status !== "play" || now <= g.deadline) return false;
   act(g, cur(g), { type: "draw", timeout: true }, now);
@@ -156,14 +212,20 @@ export function viewFor(g, pid, now) {
   mine.sort((a, b) => ci(a) - ci(b) || (isNum(a) ? +a.k : 100) - (isNum(b) ? +b.k : 100) || a.k.localeCompare(b.k));
   const myTurn = g.status === "play" && cur(g) === pid;
   const reveals = {};
-  for (const [o, card] of Object.entries(g.reveals[pid] || {})) if ((g.hands[o] || []).some(c => c.id === card.id)) reveals[o] = card;
+  for (const [o, list] of Object.entries(g.reveals[pid] || {})) {
+    const l = list.filter(card => (g.hands[o] || []).some(c => c.id === card.id));
+    if (l.length) reveals[o] = l;
+  }
+  const sortHand = h => [...h].sort((a, b) => ci(a) - ci(b) || (isNum(a) ? +a.k : 100) - (isNum(b) ? +b.k : 100) || a.k.localeCompare(b.k));
+  const mate = mateOf(g, pid);
   return {
-    status: g.status, winner: g.winner, chaotic: g.chaotic,
-    order: g.order.map(id => ({ id, count: g.hands[id].length, poison: g.poison[id] || 0 })),
+    status: g.status, winner: g.winner, winners: g.winners || (g.winner ? [g.winner] : null), chaotic: g.chaotic, mode: g.mode, blitz: g.blitz, turnMs: g.turnMs, team: !!g.teams, mate,
+    order: g.order.map(id => ({ id, count: g.hands[id].length, poison: g.poison[id] || 0, team: g.teams ? g.teams[id] : null })),
     turn: cur(g), dir: g.dir, top: g.top, color: g.color, pending: g.pending,
     deadline: g.deadline, now, deck: g.deck.length,
     hand: mine, playable: myTurn ? mine.filter(c => canPlay(g, c)).map(c => c.id) : [],
-    reveals, fx: g.fx, last: g.last, pile: g.discard.slice(-5),
+    mateHand: mate ? sortHand(g.hands[mate]) : null,
+    reveals, fx: g.fx, last: g.last, draws: g.drawEv, pile: g.discard.slice(-5),
   };
 }
 

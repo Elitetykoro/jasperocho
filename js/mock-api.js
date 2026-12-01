@@ -3,7 +3,7 @@
 // Other players are bots: they join your open games after ~4s and play their turns automatically.
 (() => {
   const real = window.fetch.bind(window);
-  const base = new URL(".", document.currentScript.src).href; // folder this script lives in
+  const base = new URL("../", document.currentScript.src).href; // project root (players.json + ocho-engine.mjs live there)
   const KEY = "mock-state";
   const TYPES = [
     { id: "ocho", name: "Ocho", desc: "Match colors and numbers. Empty your hand to win." },
@@ -28,11 +28,13 @@
     const sayDm = (a, b, extra) => (s.dms[dmKey(a, b)] ||= []).push({ id: uid(), ts: now, ...extra });
     const inGame = id => s.games.some(g => !g.done && g.players.includes(id));
     const save = () => { localStorage.setItem(KEY, JSON.stringify(s)); return { ok: true }; };
-    const start = g => { s.eng[g.gid] = e.createGame(g.players, g.chaotic, now); g.started = true; };
+    const start = g => { s.eng[g.gid] = e.createGame(g.players, g.opts, now); g.started = true; };
     const finish = g => {
       const eg = s.eng[g.gid]; if (eg.status !== "done" || eg.finalized) return;
-      eg.finalized = true; s.wins[eg.winner] = (s.wins[eg.winner] || 0) + 1;
-      say("result", { game: g.name, winner: eg.winner, players: eg.order, left: Object.fromEntries(eg.order.map(id => [id, eg.hands[id].length])) }); g.done = true;
+      eg.finalized = true;
+      const winners = eg.winners || [eg.winner]; // 2v2: both teammates win
+      for (const w of winners) s.wins[w] = (s.wins[w] || 0) + 1;
+      say("result", { game: g.name, winner: eg.winner, winners, players: eg.order, left: Object.fromEntries(eg.order.map(id => [id, eg.hands[id].length])) }); g.done = true;
     };
 
     // Mock only: bots fill every empty slot straight away and the game starts.
@@ -81,7 +83,12 @@
     } else if (route === "game/create") {
       if (inGame(me)) return err("Finish or leave your current game first.");
       const t = TYPES.find(x => x.id === body.type) || TYPES[0], target = body.target && known(body.target) && body.target !== me ? body.target : null;
-      s.games.push({ gid: uid(), type: t.id, name: body.mode === "chaotic" ? "Ocho Chaotic" : t.name, chaotic: body.mode === "chaotic", host: me, slots: target ? 2 : Math.min(8, Math.max(2, parseInt(body.size) || 2)), players: [me], invited: target, createdAt: now }); fillBots(s.games[s.games.length - 1]);
+      const mode = ["normal", "chaotic", "custom"].includes(body.mode) ? body.mode : "normal", team = !target && body.team === true;
+      const slots = target ? 2 : team ? 4 : Math.min(8, Math.max(2, parseInt(body.size) || 2));
+      let custom = null;
+      if (mode === "custom") { const r = e.sanitizeCustom(body.custom, slots); if (r.error) return err(r.error); custom = r.custom; }
+      const name = "Ocho" + (mode === "chaotic" ? " Chaotic" : mode === "custom" ? " Custom" : "") + (team ? " 2v2" : "") + (body.blitz ? " Blitz" : "");
+      s.games.push({ gid: uid(), type: t.id, name, opts: { mode, blitz: !!body.blitz, team, custom }, host: me, slots, players: [me], invited: target, createdAt: now }); fillBots(s.games[s.games.length - 1]);
       if (target) sayDm(me, target, { from: me, text: `challenged you to a 1v1 of ${t.name}. Join from the Games tab.`, system: true });
     } else if (route === "game/join") {
       const g = s.games.find(x => x.gid === body.gid);
