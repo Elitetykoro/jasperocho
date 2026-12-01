@@ -20,7 +20,7 @@ async function start() {
   const { appName } = await (await fetch("/api/players")).json();
   $("#picker").hidden = true; $("#app").hidden = false;
   $("#appName").textContent = appName;
-  S.last = {}; S.fxGid = null; S.gameHidden = false;
+  S.last = {}; S.fxGid = null; S.gameHidden = false; S.playGid = null;
   loadStickers();
   await poll();
   loop();
@@ -32,9 +32,11 @@ function loop() {
 async function poll() {
   if (!S.me) return;
   const n = ++S.pseq;
-  const d = await api("poll?id=" + S.me);
+  // S.playGid = which of your running games the table shows (you can be in several at once)
+  const d = await api("poll?id=" + S.me + (S.playGid ? "&gid=" + S.playGid : ""));
   if (!d.players || n < S.applied) return;
   S.applied = n; S.polledAt = Date.now(); S.data = d; cacheIcons(d.players);
+  S.playGid = d.play ? d.play.gid : null;
   render();
 }
 document.addEventListener("visibilitychange", () => { if (!document.hidden) poll(); });
@@ -112,13 +114,14 @@ function renderGames() {
   const list = d.games.filter(g => !g.done);
   $("#gamesEmpty").hidden = list.length > 0;
   $("#gamesList").innerHTML = list.map(g => {
-    const inGame = g.players.includes(S.me), host = g.host === S.me && !g.started;
+    // the X (cancel) is always available: the host any time, and any player once the game has started
+    const inGame = g.players.includes(S.me), canX = inGame && (g.host === S.me || g.started);
     const slots = Array.from({ length: g.slots }, (_, i) => { const p = player(g.players[i]); return `<div class="slot">${avatar(p, 52)}<span>${p ? esc(p.nick) : ""}</span></div>`; }).join("");
     const label = g.invited ? `1v1 vs ${esc(nick(g.invited))}` : `${g.players.length}/${g.slots}`;
     const btn = g.started
-      ? (inGame ? `<button class="btn" data-resume="1">${g.done ? "View result" : "Resume game"}</button>` : `<div class="inprog">In progress</div>`)
+      ? (inGame ? `<button class="btn" data-resume="${g.gid}">${g.done ? "View result" : "Resume game"}</button>` : `<div class="inprog">In progress</div>`)
       : (inGame ? `<button class="btn ghost" data-leave="${g.gid}">Leave</button>` : `<button class="btn" data-join="${g.gid}">Join</button>`);
-    return `<div class="game-card">${host ? `<button class="x" data-cancel="${g.gid}" aria-label="Remove game"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>` : ""}<div class="gh ${host ? "hx" : ""}"><span class="gn">${esc(g.name)}</span><span class="gs">${label}</span></div><div class="slots">${slots}</div>${btn}</div>`;
+    return `<div class="game-card">${canX ? `<button class="x" data-cancel="${g.gid}" data-started="${g.started ? 1 : ""}" aria-label="Remove game"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>` : ""}<div class="gh ${canX ? "hx" : ""}"><span class="gn">${esc(g.name)}</span><span class="gs">${label}</span></div><div class="slots">${slots}</div>${btn}</div>`;
   }).join("");
 }
 
@@ -208,13 +211,15 @@ $("#chatList").onclick = e => {
 
 /* ---------- games tab ---------- */
 $("#gamesList").onclick = async e => {
-  const j = e.target.closest("[data-join]"), l = e.target.closest("[data-leave]"), c = e.target.closest("[data-cancel]");
-  if (e.target.closest("[data-resume]")) { S.gameHidden = false; S.last.play = null; render(); return; }
+  const j = e.target.closest("[data-join]"), l = e.target.closest("[data-leave]"), c = e.target.closest("[data-cancel]"), r = e.target.closest("[data-resume]");
+  if (r) { S.playGid = r.dataset.resume; S.gameHidden = false; S.last.play = null; await poll(); return; }
+  if (c && c.dataset.started && !confirm("Cancel this game for everyone?")) return;
   if (j) await api("game/join", { gid: j.dataset.join });
-  if (l) await api("game/leave", {});
+  if (l) await api("game/leave", { gid: l.dataset.leave });
   if (c) await api("game/cancel", { gid: c.dataset.cancel });
   if (j || l || c) poll();
 };
+// openNewGame() lives in create.js
 $("#createGameBtn").onclick = () => openNewGame();
 $("#newGameBtn").onclick = () => openNewGame();
 
@@ -226,9 +231,8 @@ function openSheet(html, mode) {
 }
 const closeSheet = () => { $("#sheet").hidden = true; $("#sheet").innerHTML = ""; S.dm = null; };
 
-/* cover art: Assets/games/Ocho/Cover.png (falls back to /Assets when served without the build step) */
+/* card art: tries every likely folder/case combination, then gives up and shows the plain CSS card. (Used by cards, game covers and the result backdrop.) */
 window.cardErr = img => {
-  // Tries every likely folder/case combination, then gives up and shows the plain CSS card.
   if (!img.dataset.r) img.dataset.r = img.getAttribute("src").replace(/^\/games\//, "");
   const r = img.dataset.r, k = +(img.dataset.k || 0);
   const lowFirst = r.replace(/^[^/]+/, m => m.toLowerCase());
@@ -238,89 +242,6 @@ window.cardErr = img => {
   if (!next) return img.remove();
   img.dataset.k = k + 1; img.src = next;
 };
-const cover = id => `<span class="cover"><img src="/games/${id === "ocho" ? "Ocho" : esc(id)}/Cover.png" alt="" onerror="cardErr(this)"></span>`;
-
-function openNewGame(target) {
-  const types = S.data.gameTypes;
-  openSheet(`<div class="modal"><div class="sheet-title">${target ? "Challenge to 1v1" : "Choose a game"}</div>${types.map(t => `<button class="gt" data-t="${t.id}">${cover(t.id)}<span><b>${esc(t.name)}</b><small>${esc(t.desc || "")}</small></span></button>`).join("")}</div>`, "center");
-  $("#sheet").onclick = e => {
-    if (e.target === $("#sheet")) return closeSheet();
-    const b = e.target.closest("[data-t]"); if (b) gameSettings(b.dataset.t, target);
-  };
-}
-/* Ocho settings are remembered (per player, until you clear the app's data): the next "create game" opens with what you picked last time. */
-const BASE = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "skip", "reverse", "draw2"]; // one base pack = these, in all 4 colours
-const DECK_ROWS = [
-  ["Base pack", [["pack", "Base pack<br><small>1-9, Skip, Reverse, +2 in every colour</small>"]]],
-  ["Wild: 1x = one card", [["draw4", "+4"], ["shield", "Shield"], ["xray", "X-Ray"]]],
-  ["Chaos: 1x = one card", [["deadred", "Dead Red"], ["ghost", "Blue Ghost"], ["thief", "Yellow Thief"], ["poison", "Green Poison"]]],
-];
-const WILDK = ["draw4", "shield", "xray"], dmax = () => 10;
-const DECK_COL = { draw4: "wild", shield: "wild", xray: "wild", deadred: "red", ghost: "blue", thief: "yellow", poison: "green" };
-const deckDefault = () => Object.fromEntries(DECK_ROWS.flatMap(g => g[1]).map(([k]) => [k, k === "xray" ? 4 : /^(deadred|ghost|thief|poison)$/.test(k) ? 0 : 2]));
-const deckTotal = c => Object.entries(c).reduce((t, [k, n]) => t + n * (k === "pack" ? BASE.length * 4 : WILDK.includes(k) ? 1 : 4), 0);
-const deckProblem = (c, players) => !c.pack ? "Add at least one base pack." : deckTotal(c) < players * 8 + 12 ? `Too few cards: need at least ${players * 8 + 12} for ${players} players.` : "";
-const deckOut = c => { const o = {}; for (const [k, n] of Object.entries(c)) { if (k === "pack") BASE.forEach(b => (o[b] = n)); else o[k] = n; } return o; }; // pack 3x -> every base card 3x
-const loadDeck = pr => { const d = deckDefault(), s = pr.custom || {}; return Object.fromEntries(Object.keys(d).map(k => [k, s[k] ?? d[k]])); }; // ignores old saved per-card keys
-const PREF0 = { size: 4, mode: "normal", team: false, blitz: false, custom: null };
-const loadPrefs = () => { try { return { ...PREF0, ...JSON.parse(localStorage.getItem("ochoprefs:" + S.me) || "{}") }; } catch { return { ...PREF0 }; } };
-const savePrefs = p => { try { localStorage.setItem("ochoprefs:" + S.me, JSON.stringify(p)); } catch {} };
-
-function gameSettings(type, target) {
-  const t = S.data.gameTypes.find(x => x.id === type), pr = loadPrefs();
-  let size = target ? 2 : pr.size, mode = pr.mode, team = target ? false : pr.team, blitz = pr.blitz, custom = loadDeck(pr);
-  const save = () => savePrefs({ size: target ? pr.size : size, mode, team: target ? pr.team : team, blitz, custom });
-  const players = () => (team ? 4 : size);
-  const hints = { normal: "Colors, numbers and the wild cards.", chaotic: "Adds Dead Red, Blue Ghost, Yellow Thief and Green Poison.", custom: "You decide how many of each card are in the deck." };
-  const draw = () => {
-    $("#sheet").innerHTML = `<div class="modal"><div class="gtop2"><button class="round" data-back="1" aria-label="Back">&#8249;</button>${cover(type)}<b>${esc(t.name)}</b></div>
-      ${target ? "" : `<div class="set-l">Teams</div><div class="seg two"><button data-t="0" class="${!team ? "on" : ""}">Free for all</button><button data-t="1" class="${team ? "on" : ""}">2v2</button></div>`}
-      ${target || team ? "" : `<div class="set-l">How many players</div><div class="seg">${[2, 3, 4, 5, 6, 7, 8].map(n => `<button data-n="${n}" class="${n === size ? "on" : ""}">${n}</button>`).join("")}</div>`}
-      ${team ? `<p class="hint">4 players, random teams. Teammates sit opposite each other and see each other's hands. When one of you wins, you both win.</p>` : ""}
-      <div class="set-l">Gamemode</div><div class="seg"><button data-m="normal" class="${mode === "normal" ? "on" : ""}">Normal</button><button data-m="chaotic" class="${mode === "chaotic" ? "on" : ""}">Chaotic</button><button data-m="custom" class="${mode === "custom" ? "on" : ""}">Custom</button></div>
-      <p class="hint">${hints[mode]}</p>
-      ${mode === "custom" ? `<button class="btn ghost" data-deck="1">Edit deck \u00b7 ${deckTotal(custom)} cards</button>` : ""}
-      <div class="set-l">Turn timer</div><div class="seg two"><button data-b="0" class="${!blitz ? "on" : ""}">Normal (30s)</button><button data-b="1" class="${blitz ? "on" : ""}">\u26a1 Blitz (7s)</button></div>
-      <button class="btn" data-go="1">Create game</button></div>`;
-  };
-  draw();
-  $("#sheet").onclick = async e => {
-    if (e.target === $("#sheet")) return closeSheet();
-    const n = e.target.closest("[data-n]"), m = e.target.closest("[data-m]"), tm = e.target.closest("[data-t]"), b = e.target.closest("[data-b]");
-    if (e.target.closest("[data-back]")) return openNewGame(target);
-    if (n) { size = +n.dataset.n; save(); return draw(); }
-    if (tm) { team = tm.dataset.t === "1"; save(); return draw(); }
-    if (m) { mode = m.dataset.m; save(); return draw(); }
-    if (b) { blitz = b.dataset.b === "1"; save(); return draw(); }
-    if (e.target.closest("[data-deck]")) return deckEditor(type, target, custom, players());
-    if (e.target.closest("[data-go]")) {
-      if (mode === "custom") { const pbm = deckProblem(custom, players()); if (pbm) { toast(pbm); return deckEditor(type, target, custom, players()); } }
-      save(); closeSheet();
-      const r = await api("game/create", { type, mode, size: players(), team, blitz, custom: mode === "custom" ? deckOut(custom) : undefined, target });
-      if (!r.error) { await poll(); setTab("games"); }
-    }
-  };
-}
-// Custom deck sub-menu: steppers per card; "Confirm" stores the set (it is remembered for next time, and you can change it again whenever you like).
-function deckEditor(type, target, start, players) {
-  let c = { ...start };
-  const back = save => { if (save) { const p = loadPrefs(); savePrefs({ ...p, custom: c }); } gameSettings(type, target); };
-  const draw = () => {
-    const pbm = deckProblem(c, players);
-    $("#sheet").innerHTML = `<div class="modal deck"><div class="gtop2"><button class="round" data-back="1" aria-label="Back">&#8249;</button><b>Custom deck</b><span class="dtotal">${deckTotal(c)} cards</span></div>
-      ${DECK_ROWS.map(([title, rows]) => `<div class="set-l">${title}</div>${rows.map(([k, label]) => `<div class="drow">${cardHtml(k === "pack" ? { id: 0, c: "red", k: "9" } : { id: 0, c: DECK_COL[k] || "blue", k }, "sm")}<span>${label}</span><button data-k="${k}" data-d="-1" aria-label="Less">&minus;</button><b>${c[k]}x</b><button data-k="${k}" data-d="1" aria-label="More">+</button></div>`).join("")}`).join("")}
-      <div class="deckfoot">${pbm ? `<p class="hint warn">${pbm}</p>` : ""}<div class="two"><button class="btn ghost" data-reset="1">Reset</button><button class="btn" data-ok="1" ${pbm ? "disabled" : ""}>Confirm</button></div></div></div>`;
-  };
-  draw();
-  $("#sheet").onclick = e => {
-    if (e.target === $("#sheet")) return closeSheet();
-    if (e.target.closest("[data-back]")) return back(false);
-    if (e.target.closest("[data-reset]")) { c = deckDefault(); return draw(); }
-    if (e.target.closest("[data-ok]")) return deckProblem(c, players) ? null : back(true);
-    const s = e.target.closest("[data-k]");
-    if (s) { const k = s.dataset.k, sc = $(".modal.deck").scrollTop; c[k] = Math.max(0, Math.min(dmax(k), c[k] + +s.dataset.d)); draw(); $(".modal.deck").scrollTop = sc; }
-  };
-}
 
 /* ---------- online + dms -> player popup / thread ---------- */
 $("#onlineList").onclick = e => { const b = e.target.closest("[data-p]"); if (b) openPlayer(b.dataset.p); };

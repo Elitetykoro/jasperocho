@@ -2,6 +2,9 @@
 export const COLORS = ["green", "yellow", "red", "blue"];
 export const TURN_MS = 30000;
 export const BLITZ_MS = 7000;
+// Blue Ghost tie-break wheel: the loser's 2 cards are only dealt this long after the wheel starts (wheel animation ~4.6s max + poll delay),
+// or right before anybody's next action, whichever comes first. Keeps the result a surprise.
+export const WHEEL_MS = 7000;
 const CHAOS = { red: "deadred", blue: "ghost", yellow: "thief", green: "poison" };
 const rnd = n => Math.floor(Math.random() * n);
 const shuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = rnd(i + 1); [a[i], a[j]] = [a[j], a[i]]; } return a; };
@@ -88,6 +91,18 @@ function tickPoison(g, id, playedGreen) {
   if (--g.poison[id] <= 0) delete g.poison[id];
 }
 
+// Deals a delayed penalty (Blue Ghost wheel). Applied once its time is up, or (force) right before the next action.
+function settle(g, now, force) {
+  const f = g.fx;
+  if (!f || !f.pendingDraw || (!force && now < f.applyAt)) return false;
+  g.dq = [];
+  draw(g, f.loser, f.pendingDraw);
+  f.pendingDraw = 0;
+  g.drawEv = { seq: ++g.seq, items: g.dq.map(d => ({ ...d })) };
+  g.dq = null;
+  return true;
+}
+
 export function canPlay(g, card) {
   if (g.pending > 0) return isStopper(card);
   return card.c === "wild" || card.c === g.color || card.k === g.top.k;
@@ -95,6 +110,7 @@ export function canPlay(g, card) {
 
 // Every act() collects who had to draw how many cards (g.drawEv), so all players see the same "cards fly to X" animation.
 export function act(g, pid, a, now) {
+  if (g.status === "play" && cur(g) === pid) settle(g, now, true);
   g.dq = [];
   const r = actInner(g, pid, a, now);
   if (!r && g.dq.length) {
@@ -170,8 +186,13 @@ function actInner(g, pid, a, now) {
       const min = Math.min(...others.map(o => g.hands[o].length));
       if (min <= 5) {
         const c = others.filter(o => g.hands[o].length === min), loser = c[rnd(c.length)];
-        draw(g, loser, 2);
-        g.fx = mkfx(g, c.length > 1 ? "wheel" : "ghost", pid, { cands: c, loser });
+        if (c.length > 1) {
+          // tie: wheel decides. The 2 cards are dealt AFTER the wheel (settle), so the result isn't spoiled.
+          g.fx = mkfx(g, "wheel", pid, { cands: c, loser, pendingDraw: 2, applyAt: now + WHEEL_MS });
+        } else {
+          draw(g, loser, 2);
+          g.fx = mkfx(g, "ghost", pid, { cands: c, loser });
+        }
       } else g.fx = mkfx(g, "ghost", pid, { loser: null });
       break;
     }
@@ -199,9 +220,10 @@ function actInner(g, pid, a, now) {
   return null;
 }
 
-// Forced draw when the turn timer (30s, or 7s in Blitz) runs out.
+// Called on every poll: deals a due Ghost penalty, and forces a draw when the turn timer (30s, or 7s in Blitz) runs out. Returns true if the game changed.
 export function tick(g, now) {
-  if (g.status !== "play" || now <= g.deadline) return false;
+  const s = settle(g, now);
+  if (g.status !== "play" || now <= g.deadline) return s;
   act(g, cur(g), { type: "draw", timeout: true }, now);
   return true;
 }

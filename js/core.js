@@ -1,3 +1,4 @@
+
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const S = { stickerBase: "/stickers/", me: localStorage.getItem("me"), data: null, tab: "chat", stickers: [], last: {}, dm: null, pick: null, gameHidden: false, fxGid: null, fxSeq: 0, polledAt: 0, expPoll: 0, pseq: 0, applied: 0 };

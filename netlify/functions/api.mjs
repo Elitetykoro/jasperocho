@@ -8,6 +8,7 @@ const GAME_TYPES = [
 ];
 const ONLINE_MS = 20000;
 const WEEK = 7 * 24 * 3600 * 1000; // chat and DMs older than this are removed
+const MAX_GAMES = 5; // games one player can be in at the same time
 
 const store = () => getStore({ name: "club", consistency: "strong" });
 const json = (d, s = 200) => new Response(JSON.stringify(d), { status: s, headers: { "content-type": "application/json", "cache-control": "no-store" } });
@@ -15,7 +16,7 @@ const uid = () => Math.random().toString(36).slice(2, 10);
 const known = id => PLAYERS.some(p => p.id === id);
 const emptyState = () => ({ profiles: {}, wins: {}, chat: [], games: [], dms: {} });
 const dmKey = (a, b) => [a, b].sort().join("|");
-const inGame = (state, id) => state.games.some(g => !g.done && g.players.includes(id));
+const activeCount = (state, id) => state.games.filter(g => !g.done && g.players.includes(id)).length;
 
 function prune(state) {
   const cut = Date.now() - WEEK;
@@ -53,7 +54,8 @@ async function mutateGame(s, gid, fn) {
   return { error: "Busy, try again." };
 }
 async function startGame(s, game) {
-  await s.setJSON("game-" + game.gid, E.createGame(game.players, game.chaotic, Date.now()));
+  // game.opts = { mode, blitz, team, custom } (older lobbies only have .chaotic)
+  await s.setJSON("game-" + game.gid, E.createGame(game.players, game.opts || { mode: game.chaotic ? "chaotic" : "normal" }, Date.now()));
   game.started = true;
 }
 
@@ -73,7 +75,7 @@ export default async (req) => {
   }
 
   if (route === "poll") {
-    const id = url.searchParams.get("id");
+    const id = url.searchParams.get("id"), gid = url.searchParams.get("gid");
     const [state, presence] = await Promise.all([
       s.get("state", { type: "json" }).then(v => v || emptyState()),
       s.get("presence", { type: "json" }).then(v => v || {}),
@@ -88,11 +90,15 @@ export default async (req) => {
     for (const [k, list] of Object.entries(state.dms || {})) if (k.split("|").includes(id)) dms[k] = list.filter(m => Date.now() - m.ts < WEEK).slice(-100);
     const games = state.games.filter(g => !g.invited || g.players.includes(id) || g.invited === id);
 
+    // the running game this player is looking at (you can be in several): the one asked for, else the first unfinished one
     let play = null;
-    const mine = state.games.find(g => g.started && g.players.includes(id));
+    const mineAll = state.games.filter(g => g.started && g.players.includes(id));
+    const mine = mineAll.find(g => g.gid === gid) || mineAll.find(g => !g.done) || mineAll[0];
     if (mine) {
       let g = await s.get("game-" + mine.gid, { type: "json" });
-      if (g && g.status === "play" && now > g.deadline) {
+      // turn timeout, or a delayed Blue Ghost penalty that is due
+      const due = g && g.status === "play" && (now > g.deadline || (g.fx?.pendingDraw && now >= g.fx.applyAt));
+      if (due) {
         const o = await mutateGame(s, mine.gid, gg => { E.tick(gg, Date.now()); return null; });
         if (o.g) g = o.g;
       }
@@ -140,17 +146,22 @@ export default async (req) => {
 
   else if (route === "game/create") {
     const type = GAME_TYPES.find(t => t.id === body.type) || GAME_TYPES[0];
-    if (inGame(state, me)) return json({ error: "Finish or leave your current game first." }, 400);
+    if (activeCount(state, me) >= MAX_GAMES) return json({ error: "You can be in 5 games at most." }, 400);
     const target = body.target && known(body.target) && body.target !== me ? body.target : null;
-    const size = target ? 2 : Math.min(8, Math.max(2, parseInt(body.size) || 2));
-    state.games.push({ gid: uid(), type: type.id, name: body.mode === "chaotic" ? "Ocho Chaotic" : type.name, chaotic: body.mode === "chaotic", host: me, slots: size, players: [me], invited: target });
+    const mode = ["normal", "chaotic", "custom"].includes(body.mode) ? body.mode : "normal", team = !target && body.team === true;
+    const size = target ? 2 : team ? 4 : Math.min(8, Math.max(2, parseInt(body.size) || 2));
+    let custom = null;
+    if (mode === "custom") { const r = E.sanitizeCustom(body.custom, size); if (r.error) return json({ error: r.error }, 400); custom = r.custom; }
+    const name = "Ocho" + (mode === "chaotic" ? " Chaotic" : mode === "custom" ? " Custom" : "") + (team ? " 2v2" : "") + (body.blitz ? " Blitz" : "");
+    state.games.push({ gid: uid(), type: type.id, name, opts: { mode, blitz: !!body.blitz, team, custom }, host: me, slots: size, players: [me], invited: target, createdAt: Date.now() });
     if (target) sayDm(state, me, target, { from: me, text: `challenged you to a 1v1 of ${type.name}. Join from the Games tab.`, system: true });
   }
 
   else if (route === "game/join") {
     const game = state.games.find(g => g.gid === body.gid);
     if (!game || game.started) return json({ error: "Game is gone." }, 400);
-    if (inGame(state, me)) return json({ error: "Finish or leave your current game first." }, 400);
+    if (game.players.includes(me)) return json({ error: "You're already in this game." }, 400);
+    if (activeCount(state, me) >= MAX_GAMES) return json({ error: "You can be in 5 games at most." }, 400);
     if (game.invited && game.invited !== me) return json({ error: "This 1v1 is for someone else." }, 400);
     if (game.players.length >= game.slots) return json({ error: "Game is full." }, 400);
     game.players.push(me);
@@ -158,7 +169,7 @@ export default async (req) => {
   }
 
   else if (route === "game/leave") {
-    const game = state.games.find(g => !g.started && g.players.includes(me));
+    const game = state.games.find(g => g.gid === body.gid && !g.started && g.players.includes(me));
     if (game) {
       game.players = game.players.filter(p => p !== me);
       if (!game.players.length) state.games = state.games.filter(g => g !== game);
@@ -167,7 +178,12 @@ export default async (req) => {
   }
 
   else if (route === "game/cancel") {
-    state.games = state.games.filter(g => !(g.gid === body.gid && g.host === me && !g.started));
+    // host can cancel any time; any player can cancel once the game has started
+    const game = state.games.find(g => g.gid === body.gid);
+    if (game && (game.host === me || (game.started && game.players.includes(me)))) {
+      state.games = state.games.filter(g => g !== game);
+      await s.delete("game-" + game.gid).catch(() => {});
+    }
   }
 
   else if (route === "ocho/act") {
@@ -178,9 +194,9 @@ export default async (req) => {
       const fin = await mutateGame(s, body.gid, g => (g.status === "done" && !g.finalized ? ((g.finalized = true), null) : "skip"));
       if (fin.ok) {
         const lobby = state.games.find(x => x.gid === body.gid);
-        const w = fin.g.winner;
-        state.wins[w] = (state.wins[w] || 0) + 1;
-        say(state, "result", { game: lobby?.name || "Ocho", winner: w, players: fin.g.order, left: Object.fromEntries(fin.g.order.map(id => [id, fin.g.hands[id].length])) });
+        const winners = fin.g.winners || [fin.g.winner]; // 2v2: both teammates win
+        for (const w of winners) state.wins[w] = (state.wins[w] || 0) + 1;
+        say(state, "result", { game: lobby?.name || "Ocho", winner: fin.g.winner, winners, players: fin.g.order, left: Object.fromEntries(fin.g.order.map(id => [id, fin.g.hands[id].length])) });
         if (lobby) { lobby.done = true; lobby.doneAt = Date.now(); }
       }
     }

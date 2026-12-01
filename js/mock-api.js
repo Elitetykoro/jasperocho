@@ -1,10 +1,11 @@
 // Preview-only fake backend. Used automatically when /api isn't available (e.g. VS Code Go Live).
 // Data lives in this browser's localStorage. Everyone counts as online. Never kicks in on Netlify.
-// Other players are bots: they join your open games after ~4s and play their turns automatically.
+// Other players are bots: they join your open games right away and play their turns automatically.
 (() => {
   const real = window.fetch.bind(window);
   const base = new URL("../", document.currentScript.src).href; // project root (players.json + ocho-engine.mjs live there)
   const KEY = "mock-state";
+  const MAX_GAMES = 5; // games one player can be in at the same time
   const TYPES = [
     { id: "ocho", name: "Ocho", desc: "Match colors and numbers. Empty your hand to win." },
   ];
@@ -26,7 +27,7 @@
     const view = () => c.players.map(p => { const pr = s.profiles[p.id] || {}; return { id: p.id, name: p.name, nick: pr.nick || p.nick || p.name, icon: pr.icon || null, wins: s.wins[p.id] || 0 }; });
     const say = (type, extra) => s.chat.push({ id: uid(), ts: now, type, ...extra });
     const sayDm = (a, b, extra) => (s.dms[dmKey(a, b)] ||= []).push({ id: uid(), ts: now, ...extra });
-    const inGame = id => s.games.some(g => !g.done && g.players.includes(id));
+    const activeCount = id => s.games.filter(g => !g.done && g.players.includes(id)).length;
     const save = () => { localStorage.setItem(KEY, JSON.stringify(s)); return { ok: true }; };
     const start = g => { s.eng[g.gid] = e.createGame(g.players, g.opts, now); g.started = true; };
     const finish = g => {
@@ -39,20 +40,21 @@
 
     // Mock only: bots fill every empty slot straight away and the game starts.
     const fillBots = g => {
-      for (const p of c.players) { if (g.players.length >= g.slots) break; if (!g.players.includes(p.id) && !inGame(p.id) && (!g.invited || g.invited === p.id)) g.players.push(p.id); }
+      for (const p of c.players) { if (g.players.length >= g.slots) break; if (!g.players.includes(p.id) && (!g.invited || g.invited === p.id)) g.players.push(p.id); }
       if (g.players.length >= g.slots) start(g);
     };
 
     if (route === "players") return { appName: c.appName, players: c.players.map(p => ({ id: p.id, name: p.name })) };
 
     if (route.startsWith("poll")) {
-      const id = params.get("id"), dms = {};
+      const id = params.get("id"), gid = params.get("gid"), dms = {};
       for (const [k, l] of Object.entries(s.dms)) if (k.split("|").includes(id)) dms[k] = l;
       // safety net: any of your lobbies still open gets bots
       for (const g of s.games) if (!g.started && g.players.includes(id)) fillBots(g);
-      // my running game: timeouts + one bot move per poll
+      // the running game you are looking at: timeouts + one bot move per poll
       let play = null;
-      const mine = s.games.find(g => g.started && g.players.includes(id));
+      const mineAll = s.games.filter(g => g.started && g.players.includes(id));
+      const mine = mineAll.find(g => g.gid === gid) || mineAll.find(g => !g.done) || mineAll[0];
       if (mine) {
         const eg = s.eng[mine.gid];
         e.tick(eg, now);
@@ -81,7 +83,7 @@
       if (typeof body.nick === "string" && body.nick.trim()) pr.nick = body.nick.trim().slice(0, 20);
       if (body.icon) pr.icon = body.icon;
     } else if (route === "game/create") {
-      if (inGame(me)) return err("Finish or leave your current game first.");
+      if (activeCount(me) >= MAX_GAMES) return err("You can be in 5 games at most.");
       const t = TYPES.find(x => x.id === body.type) || TYPES[0], target = body.target && known(body.target) && body.target !== me ? body.target : null;
       const mode = ["normal", "chaotic", "custom"].includes(body.mode) ? body.mode : "normal", team = !target && body.team === true;
       const slots = target ? 2 : team ? 4 : Math.min(8, Math.max(2, parseInt(body.size) || 2));
@@ -93,15 +95,18 @@
     } else if (route === "game/join") {
       const g = s.games.find(x => x.gid === body.gid);
       if (!g || g.started) return err("Game is gone.");
-      if (inGame(me)) return err("Finish or leave your current game first.");
+      if (g.players.includes(me)) return err("You're already in this game.");
+      if (activeCount(me) >= MAX_GAMES) return err("You can be in 5 games at most.");
       if (g.invited && g.invited !== me) return err("This 1v1 is for someone else.");
       if (g.players.length >= g.slots) return err("Game is full.");
       g.players.push(me);
       if (g.players.length === g.slots) start(g);
     } else if (route === "game/cancel") {
-      s.games = s.games.filter(x => !(x.gid === body.gid && x.host === me && !x.started));
+      // host can cancel any time; any player can cancel once the game has started
+      const g = s.games.find(x => x.gid === body.gid);
+      if (g && (g.host === me || (g.started && g.players.includes(me)))) { s.games = s.games.filter(x => x !== g); delete s.eng[g.gid]; }
     } else if (route === "game/leave") {
-      const g = s.games.find(x => !x.started && x.players.includes(me));
+      const g = s.games.find(x => x.gid === body.gid && !x.started && x.players.includes(me));
       if (g) { g.players = g.players.filter(p => p !== me); if (!g.players.length) s.games = s.games.filter(x => x !== g); else if (g.host === me) g.host = g.players[0]; }
     } else if (route === "ocho/act") {
       const g = s.games.find(x => x.gid === body.gid), eg = s.eng[body.gid];

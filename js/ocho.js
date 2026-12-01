@@ -42,10 +42,15 @@ function fanHtml(o, mode, rot, sc, rvs) {
   }).join("");
   return mode === "opp" ? `<div class="fan" style="transform:scale(${sc})">${cards}</div>` : `<div class="fan" style="transform:rotate(${rot.toFixed(1)}deg) scale(${sc})">${cards}</div>`;
 }
-// Teammate (2v2): their whole hand, face-up, in a small overlapped row.
+// Teammate (2v2): their whole hand, face-up, in a small overlapped row (two rows once they hold more than 10 cards).
+// Sizes/positions are set inline so the hand can never collapse to zero height.
+const mateH = n => (n > 10 ? 100 : 64);
 function mateHtml(hand) {
-  const m = hand.length, st = m > 1 ? Math.min(26, 230 / (m - 1)) : 0;
-  return `<div class="mrow" style="width:${32 + (m - 1) * st}px">${hand.map((c, i) => `<div class="mc" style="left:${i * st}px">${cardHtml(c, "sm")}</div>`).join("")}</div>`;
+  const m = hand.length, two = m > 10, per = two ? Math.ceil(m / 2) : m, st = per > 1 ? Math.min(26, 230 / (per - 1)) : 0;
+  return `<div class="mrow" style="position:relative;margin:0 auto;width:${32 + Math.max(0, per - 1) * st}px;height:${mateH(m)}px">${hand.map((c, i) => {
+    const r = two && i >= per ? 1 : 0, k = r ? i - per : i;
+    return `<div class="mc" style="position:absolute;top:${r * 36}px;left:${k * st}px">${cardHtml(c, "sm")}</div>`;
+  }).join("")}</div>`;
 }
 const RC = ["green", "yellow", "red", "blue"];
 function sceneInner(ids, winners, left) {
@@ -59,7 +64,7 @@ function endHtml(p) {
 }
 
 /* ---- table: the shell is built once, then everything is updated in place (no innerHTML rebuilds = no flicker/lag) ---- */
-const gshell = () => `<div class="gtop"><button class="round" id="gMin" aria-label="Minimize">&#8249;</button><b id="gTitle"></b><small class="ver">build 13</small><button class="round" id="gChatBtn" aria-label="Chat"><svg viewBox="0 0 24 24"><path d="M4 5h16v11H9l-5 4V5Z"/></svg></button><span class="gdir" id="gDir" title="Direction"></span></div>
+const gshell = () => `<div class="gtop"><button class="round" id="gMin" aria-label="Minimize">&#8249;</button><b id="gTitle"></b><small class="ver">build 14</small><button class="round" id="gChatBtn" aria-label="Chat"><svg viewBox="0 0 24 24"><path d="M4 5h16v11H9l-5 4V5Z"/></svg></button><span class="gdir" id="gDir" title="Direction"></span></div>
 <div class="stage" id="stage"><div id="seats"></div><div class="center"><div class="pend" id="pend">+2</div><div class="piles"><button class="pile" id="drawPile" aria-label="Draw card">${backHtml()}</button><div class="pilebox" id="pilebox"></div></div><div class="ctag" id="ctag" hidden></div><div class="status" id="status"></div><div class="gline" id="gline"></div></div></div>
 <div class="mine-area"><div class="hand" id="hand"></div><div class="me" id="me"><div class="tmw"></div><div class="avw"></div><span class="mn"></span></div></div>
 <div id="govs"></div>`;
@@ -90,11 +95,11 @@ function updSeats(p, opps, live) {
     const on = live && o.id === p.turn;
     el.classList.toggle("turn", on);
     if (el._on !== on) { el._on = on; el.querySelector(".tmw").innerHTML = tmHtml(on); }
-    const rvs = p.reveals[o.id] || [], fsc = mode === "opp" ? osc : sc, fk = [o.count, mode, Math.round(rot), fsc, rvs.map(c => c.id).join(","), isMate ? p.mateHand.map(c => c.id).join(",") : ""].join("|");
+    const rvs = p.reveals[o.id] || [], fsc = mode === "opp" ? osc : sc, mh = isMate ? (p.mateHand || []) : [], fk = [o.count, mode, Math.round(rot), fsc, rvs.map(c => c.id).join(","), isMate ? mh.map(c => c.id).join(",") : ""].join("|");
     if (el._fk !== fk) {
       el._fk = fk; const fw = el.querySelector(".fanw");
-      fw.style.height = mode === "opp" ? Math.round(64 * fsc + 4 + (rvs.length ? 34 * fsc : 0)) + "px" : "";
-      fw.innerHTML = isMate ? mateHtml(p.mateHand) : fanHtml(o, mode === "opp" ? "opp" : "side", rot, fsc, rvs);
+      fw.style.height = mode === "opp" ? Math.round(64 * fsc + 4 + (rvs.length ? 34 * fsc : 0)) + "px" : isMate ? mateH(mh.length) + "px" : "";
+      fw.innerHTML = isMate ? mateHtml(mh) : fanHtml(o, mode === "opp" ? "opp" : "side", rot, fsc, rvs);
       el.querySelector(".cnt").textContent = o.count;
     }
     const pl = player(o.id), avk = pl.id + "|" + pl.icon + "|" + pl.nick + "|" + isMate;
@@ -398,7 +403,8 @@ function confetti() {
   }
 }
 
-/* special cards: no pop-ups. Only the Blue Ghost tie-break wheel is shown, because it decides who loses */
+/* special cards: no pop-ups. Only the Blue Ghost tie-break wheel is shown, because it decides who loses.
+   The loser's 2 cards are only dealt by the server AFTER the wheel (see WHEEL_MS in ocho-engine.mjs), so nothing spoils the result. */
 function runFx(p) {
   const f = p.fx; if (!f || f.seq <= S.fxSeq) return;
   S.fxSeq = f.seq;
