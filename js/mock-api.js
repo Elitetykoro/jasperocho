@@ -12,7 +12,7 @@
   ];
   const uid = () => Math.random().toString(36).slice(2, 10);
   const dmKey = (a, b) => [a, b].sort().join("|");
-  const load = () => JSON.parse(localStorage.getItem(KEY) || '{"profiles":{},"wins":{},"chat":[],"games":[],"dms":{},"eng":{}}');
+  const load = () => JSON.parse(localStorage.getItem(KEY) || '{"profiles":{},"wins":{},"iwins":{},"chat":[],"gchat":[],"games":[],"dms":{},"eng":{}}');
   let cfg, E, I;
   const getCfg = async () => cfg || (cfg = await (await real(base + "players.json")).json());
   const getE = async () => E || (E = await import(base + "ocho-engine.mjs"));
@@ -21,12 +21,13 @@
 
   async function handle(route, body, params) {
     const c = await getCfg(), e = await getE(), im = await getI(), s = load(), now = Date.now();
-    s.eng ||= {}; s.dms ||= {}; s.chat ||= []; s.games ||= []; s.wins ||= {}; s.profiles ||= {};
+    s.eng ||= {}; s.dms ||= {}; s.chat ||= []; s.gchat ||= []; s.games ||= []; s.wins ||= {}; s.iwins ||= {}; s.profiles ||= {};
     const WEEK = 6048e5; // chat and DMs older than a week are removed
     s.chat = s.chat.filter(m => now - m.ts < WEEK);
     for (const k of Object.keys(s.dms)) s.dms[k] = s.dms[k].filter(m => now - m.ts < WEEK);
+    s.gchat = s.gchat.filter(m => s.games.some(g => g.gid === m.gid)); // in-game chat lives and dies with its game
     const known = id => c.players.some(p => p.id === id);
-    const view = () => c.players.map(p => { const pr = s.profiles[p.id] || {}; return { id: p.id, name: p.name, nick: pr.nick || p.nick || p.name, icon: pr.icon || null, wins: s.wins[p.id] || 0 }; });
+    const view = () => c.players.map(p => { const pr = s.profiles[p.id] || {}; return { id: p.id, name: p.name, nick: pr.nick || p.nick || p.name, icon: pr.icon || null, wins: s.wins[p.id] || 0, iwins: s.iwins[p.id] || 0 }; });
     const say = (type, extra) => s.chat.push({ id: uid(), ts: now, type, ...extra });
     const sayDm = (a, b, extra) => (s.dms[dmKey(a, b)] ||= []).push({ id: uid(), ts: now, ...extra });
     const activeCount = id => s.games.filter(g => !g.done && g.players.includes(id)).length;
@@ -35,9 +36,10 @@
     const finish = g => {
       const eg = s.eng[g.gid]; if (eg.status !== "done" || eg.finalized) return;
       eg.finalized = true;
-      const winners = eg.winners || [eg.winner]; // 2v2: both teammates win
-      for (const w of winners) s.wins[w] = (s.wins[w] || 0) + 1;
-      say("result", { game: g.name, winner: eg.winner, winners, players: eg.order, left: eg.hands ? Object.fromEntries(eg.order.map(id => [id, eg.hands[id].length])) : undefined }); g.done = true;
+      const winners = eg.winners || [eg.winner]; // teams / imposter: several winners
+      const isImp = g.type === "imposter", bucket = isImp ? s.iwins : s.wins; // imposter wins are counted separately
+      for (const w of winners) bucket[w] = (bucket[w] || 0) + 1;
+      say("result", { game: g.name, winner: eg.winner, winners, players: eg.order, left: eg.hands ? Object.fromEntries(eg.order.map(id => [id, eg.hands[id].length])) : undefined, kind: isImp ? "imposter" : "ocho", imp: isImp ? { secret: eg.secret, imps: eg.imps } : undefined }); g.done = true;
     };
 
     // Mock only: bots fill every empty slot straight away and the game starts.
@@ -69,7 +71,7 @@
       }
       save();
       const games = s.games.filter(g => !g.invited || g.players.includes(id) || g.invited === id);
-      return { players: view(), online: c.players.map(p => p.id), chat: s.chat.slice(-150), games, dms, play, gameTypes: TYPES };
+      return { players: view(), online: c.players.map(p => p.id), chat: s.chat.slice(-150), gchat: play ? s.gchat.filter(m => m.gid === play.gid).slice(-30) : [], games, dms, play, gameTypes: TYPES };
     }
 
     const me = body.id, err = x => ({ error: x });
@@ -79,7 +81,8 @@
     if (route === "chat") {
       const text = String(body.text || "").trim(), sticker = body.sticker || "";
       if (!text && !sticker) return err("empty");
-      say(sticker ? "sticker" : "msg", { from: me, text, sticker });
+      if (body.gid) { s.gchat.push({ id: uid(), ts: now, gid: body.gid, type: sticker ? "sticker" : "msg", from: me, text, sticker }); s.gchat = s.gchat.slice(-150); } // in-game chat: never shown in the lobby chat
+      else say(sticker ? "sticker" : "msg", { from: me, text, sticker });
     } else if (route === "dm") {
       const text = String(body.text || "").trim();
       if (!known(body.to) || body.to === me || !text) return err("bad message");
@@ -96,12 +99,12 @@
         s.games.push({ gid: uid(), type: "imposter", name: "Guess the Imposter", opts: { imposters: imps, anon: body.anon !== false }, host: me, slots: 99, open: true, players: [me], invited: null, createdAt: now });
         return save();
       }
-      const mode = ["normal", "chaotic", "custom"].includes(body.mode) ? body.mode : "normal", team = !target && body.team === true;
-      const slots = target ? 2 : team ? 4 : Math.min(8, Math.max(2, parseInt(body.size) || 2));
+      const mode = ["normal", "chaotic", "custom"].includes(body.mode) ? body.mode : "normal", tk = !target && (body.team === true ? "2v2" : e.TEAM_MODES[body.team] ? body.team : null);
+      const slots = target ? 2 : tk ? e.teamSize(tk) : Math.min(8, Math.max(2, parseInt(body.size) || 2));
       let custom = null;
       if (mode === "custom") { const r = e.sanitizeCustom(body.custom, slots); if (r.error) return err(r.error); custom = r.custom; }
-      const name = "Ocho" + (mode === "chaotic" ? " Chaotic" : mode === "custom" ? " Custom" : "") + (team ? " 2v2" : "") + (body.blitz ? " Blitz" : "");
-      s.games.push({ gid: uid(), type: t.id, name, opts: { mode, blitz: !!body.blitz, team, custom }, host: me, slots, players: [me], invited: target, createdAt: now }); fillBots(s.games[s.games.length - 1]);
+      const name = "Ocho" + (mode === "chaotic" ? " Chaotic" : mode === "custom" ? " Custom" : "") + (tk ? " " + tk : "") + (body.blitz ? " Blitz" : "");
+      s.games.push({ gid: uid(), type: t.id, name, opts: { mode, blitz: !!body.blitz, team: tk || false, custom }, host: me, slots, players: [me], invited: target, createdAt: now }); fillBots(s.games[s.games.length - 1]);
       if (target) sayDm(me, target, { from: me, text: `challenged you to a 1v1 of ${t.name}. Join from the Games tab.`, system: true });
     } else if (route === "game/join") {
       const g = s.games.find(x => x.gid === body.gid);

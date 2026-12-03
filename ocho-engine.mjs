@@ -5,6 +5,9 @@ export const BLITZ_MS = 7000;
 // Blue Ghost tie-break wheel: the loser's 2 cards are only dealt this long after the wheel starts (wheel animation ~4.6s max + poll delay),
 // or right before anybody's next action, whichever comes first. Keeps the result a surprise.
 export const WHEEL_MS = 7000;
+// Team modes: t teams x k players. Seats alternate team 0,1,(2),0,1,(2)... so teammates never sit next to each other.
+export const TEAM_MODES = { "2v2": { t: 2, k: 2 }, "3v3": { t: 2, k: 3 }, "2v2v2": { t: 3, k: 2 } };
+export const teamSize = m => (TEAM_MODES[m] ? TEAM_MODES[m].t * TEAM_MODES[m].k : 0);
 const CHAOS = { red: "deadred", blue: "ghost", yellow: "thief", green: "poison" };
 const rnd = n => Math.floor(Math.random() * n);
 const shuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = rnd(i + 1); [a[i], a[j]] = [a[j], a[i]]; } return a; };
@@ -49,17 +52,17 @@ function buildDeck(o) {
   return shuffle(d);
 }
 
-// opts: { mode: "normal"|"chaotic"|"custom", blitz, team (2v2, needs 4 players), custom }. A bare boolean still means "chaotic".
+// opts: { mode: "normal"|"chaotic"|"custom", blitz, team ("2v2" | "3v3" | "2v2v2", needs that many players; true = "2v2"), custom }. A bare boolean still means "chaotic".
 export function createGame(ids, opts, now) {
   const o = typeof opts === "object" && opts ? { ...opts } : { mode: opts ? "chaotic" : "normal" };
   o.mode ||= "normal";
   if (o.mode === "custom") { const r = sanitizeCustom(o.custom, ids.length); o.custom = r.custom || defaultCustom(); }
-  const team = !!o.team && ids.length === 4;
+  const tk = o.team === true ? "2v2" : TEAM_MODES[o.team] ? o.team : null, team = !!tk && teamSize(tk) === ids.length;
   const sh = shuffle([...ids]);
-  // 2v2: seats alternate A,B,A,B, so teammates (index 0+2 and 1+3) always sit opposite each other, never next to each other.
-  const teams = team ? { [sh[0]]: 0, [sh[2]]: 0, [sh[1]]: 1, [sh[3]]: 1 } : null;
+  // Seats alternate team 0,1,(2),0,1,(2): teammates never sit next to each other (in 2v2 and 2v2v2 a teammate sits directly opposite).
+  const teams = team ? Object.fromEntries(sh.map((id, i) => [id, i % TEAM_MODES[tk].t])) : null;
   const chaotic = o.mode === "chaotic" || (o.mode === "custom" && ["deadred", "ghost", "thief", "poison"].some(k => o.custom[k] > 0));
-  const g = { mode: o.mode, chaotic, blitz: !!o.blitz, turnMs: o.blitz ? BLITZ_MS : TURN_MS, teams, order: sh, hands: {}, deck: buildDeck(o), discard: [], dir: 1, pending: 0, pendingFrom: null, poison: {}, reveals: {}, fx: null, last: null, drawEv: null, dq: null, status: "play", winner: null, winners: null, seq: 0, turn: 0 };
+  const g = { mode: o.mode, chaotic, blitz: !!o.blitz, turnMs: o.blitz ? BLITZ_MS : TURN_MS, teams, teamMode: team ? tk : null, order: sh, hands: {}, deck: buildDeck(o), discard: [], dir: 1, pending: 0, pendingFrom: null, poison: {}, reveals: {}, fx: null, last: null, drawEv: null, dq: null, status: "play", winner: null, winners: null, seq: 0, turn: 0 };
   ids.forEach(id => (g.hands[id] = []));
   for (let i = 0; i < 8; i++) for (const id of ids) g.hands[id].push(g.deck.pop());
   let t;
@@ -71,8 +74,8 @@ export function createGame(ids, opts, now) {
 const cur = g => g.order[g.turn];
 const nextIdx = (g, i, k = 1) => { const n = g.order.length; return (((i + g.dir * k) % n) + n) % n; };
 const setTurn = (g, i, now) => { g.turn = i; g.turnStart = now; g.deadline = now + g.turnMs; };
-const mateOf = (g, id) => (g.teams ? g.order[(g.order.indexOf(id) + 2) % g.order.length] : null);
-const foes = (g, id) => g.order.filter(x => x !== id && x !== mateOf(g, id)); // who card effects can hit (never your teammate)
+const matesOf = (g, id) => (g.teams ? g.order.filter(x => x !== id && g.teams[x] === g.teams[id]) : []);
+const foes = (g, id) => { const m = matesOf(g, id); return g.order.filter(x => x !== id && !m.includes(x)); }; // who card effects can hit (never your teammates)
 const mkfx = (g, type, by, extra = {}) => ({ seq: ++g.seq, type, by, targets: [], ...extra });
 
 function draw(g, id, n) {
@@ -145,7 +148,7 @@ function actInner(g, pid, a, now) {
   hand.splice(ci, 1);
   g.discard.push(g.top); g.top = card; g.color = color; g.fx = null;
   g.last = { seq: ++g.seq, pid, type: "play", card, color };
-  if (!hand.length) { g.status = "done"; g.winner = pid; g.winners = g.teams ? [pid, mateOf(g, pid)] : [pid]; return null; }
+  if (!hand.length) { g.status = "done"; g.winner = pid; g.winners = g.teams ? [pid, ...matesOf(g, pid)] : [pid]; return null; }
 
   let nt = nextIdx(g, i);
   const others = foes(g, pid);
@@ -239,14 +242,14 @@ export function viewFor(g, pid, now) {
     if (l.length) reveals[o] = l;
   }
   const sortHand = h => [...h].sort((a, b) => ci(a) - ci(b) || (isNum(a) ? +a.k : 100) - (isNum(b) ? +b.k : 100) || a.k.localeCompare(b.k));
-  const mate = mateOf(g, pid);
+  const mates = matesOf(g, pid);
   return {
-    status: g.status, winner: g.winner, winners: g.winners || (g.winner ? [g.winner] : null), chaotic: g.chaotic, mode: g.mode, blitz: g.blitz, turnMs: g.turnMs, team: !!g.teams, mate,
+    status: g.status, winner: g.winner, winners: g.winners || (g.winner ? [g.winner] : null), chaotic: g.chaotic, mode: g.mode, blitz: g.blitz, turnMs: g.turnMs, team: !!g.teams, teamMode: g.teamMode || (g.teams ? "2v2" : null), myTeam: g.teams ? g.teams[pid] : null, mates,
     order: g.order.map(id => ({ id, count: g.hands[id].length, poison: g.poison[id] || 0, team: g.teams ? g.teams[id] : null })),
     turn: cur(g), dir: g.dir, top: g.top, color: g.color, pending: g.pending,
     deadline: g.deadline, now, deck: g.deck.length,
     hand: mine, playable: myTurn ? mine.filter(c => canPlay(g, c)).map(c => c.id) : [],
-    mateHand: mate ? sortHand(g.hands[mate]) : null,
+    mateHands: Object.fromEntries(mates.map(m => [m, sortHand(g.hands[m])])),
     reveals, fx: g.fx, last: g.last, draws: g.drawEv, pile: g.discard.slice(-5),
   };
 }

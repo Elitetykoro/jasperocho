@@ -42,7 +42,7 @@ function fanHtml(o, mode, rot, sc, rvs) {
   }).join("");
   return mode === "opp" ? `<div class="fan" style="transform:scale(${sc})">${cards}</div>` : `<div class="fan" style="transform:rotate(${rot.toFixed(1)}deg) scale(${sc})">${cards}</div>`;
 }
-// Teammate (2v2): their whole hand, face-up, in a small overlapped row (two rows once they hold more than 10 cards).
+// Teammate (2v2 / 2v2v2, the one sitting opposite): their whole hand, face-up, in a small overlapped row (two rows once they hold more than 10 cards).
 // Sizes/positions are set inline so the hand can never collapse to zero height.
 const mateH = n => (n > 10 ? 100 : 64);
 function mateHtml(hand) {
@@ -87,19 +87,22 @@ function updSeats(p, opps, live) {
       el.innerHTML = `<div class="fanw"></div><div class="tmw"></div><div class="avw"><span class="avs"></span><span class="cnt"></span><i class="psn" hidden></i></div><span class="nm2"></span>`;
       host.appendChild(el); S.sEls.set(o.id, el);
     }
-    const rot = seatRot(seatAngle(i + 1, n)), isMate = p.mate === o.id, mode = isMate ? "mate" : Math.abs(rot) >= 165 ? "opp" : "side";
+    // isMate = any teammate (shown as "(team)", tap the seat to see their hand). solo = the only teammate (2v2 / 2v2v2): his whole hand sits face-up in a row at the top.
+    const mates = p.mates || [], isMate = mates.includes(o.id), solo = isMate && mates.length === 1;
+    const rot = seatRot(seatAngle(i + 1, n)), mode = solo ? "mate" : Math.abs(rot) >= 165 ? "opp" : "side";
     const [x, y] = seatXY(i + 1, n, rx), top = mode === "side" ? `${(50 + y).toFixed(1)}%` : "0px"; // the player opposite hangs from the top edge of the table
     el.style.left = `calc(50% + ${x.toFixed(1)}px)`; el.style.top = top;
     for (const m of ["opp", "side", "mate"]) el.classList.toggle(m, m === mode);
     el.classList.toggle("tm1", p.team && o.team === 1);
+    el.classList.toggle("tm2", p.team && o.team === 2);
     const on = live && o.id === p.turn;
     el.classList.toggle("turn", on);
     if (el._on !== on) { el._on = on; el.querySelector(".tmw").innerHTML = tmHtml(on); }
-    const rvs = p.reveals[o.id] || [], fsc = mode === "opp" ? osc : sc, mh = isMate ? (p.mateHand || []) : [], fk = [o.count, mode, Math.round(rot), fsc, rvs.map(c => c.id).join(","), isMate ? mh.map(c => c.id).join(",") : ""].join("|");
+    const rvs = p.reveals[o.id] || [], fsc = mode === "opp" ? osc : sc, mh = solo ? (p.mateHands?.[o.id] || []) : [], fk = [o.count, mode, Math.round(rot), fsc, rvs.map(c => c.id).join(","), solo ? mh.map(c => c.id).join(",") : ""].join("|");
     if (el._fk !== fk) {
       el._fk = fk; const fw = el.querySelector(".fanw");
-      fw.style.height = mode === "opp" ? Math.round(64 * fsc + 4 + (rvs.length ? 34 * fsc : 0)) + "px" : isMate ? mateH(mh.length) + "px" : "";
-      fw.innerHTML = isMate ? mateHtml(mh) : fanHtml(o, mode === "opp" ? "opp" : "side", rot, fsc, rvs);
+      fw.style.height = mode === "opp" ? Math.round(64 * fsc + 4 + (rvs.length ? 34 * fsc : 0)) + "px" : solo ? mateH(mh.length) + "px" : "";
+      fw.innerHTML = solo ? mateHtml(mh) : fanHtml(o, mode === "opp" ? "opp" : "side", rot, fsc, rvs);
       el.querySelector(".cnt").textContent = o.count;
     }
     const pl = player(o.id), avk = pl.id + "|" + pl.icon + "|" + pl.nick + "|" + isMate;
@@ -112,7 +115,7 @@ function updSeats(p, opps, live) {
 // Tap someone's hand: small pop-up (same style as game creation) with the cards you can see of it.
 function openHandSheet(pid) {
   const p = S.data?.play, o = p?.order.find(x => x.id === pid); if (!o) return;
-  const mate = p.mate === pid, cards = mate ? p.mateHand : (p.reveals[pid] || []), unknown = o.count - cards.length;
+  const mate = (p.mates || []).includes(pid), cards = mate ? (p.mateHands?.[pid] || []) : (p.reveals[pid] || []), unknown = o.count - cards.length;
   openSheet(`<div class="modal"><div class="gtop2">${avatar(player(pid), 44)}<b>${esc(nick(pid))}${mate ? " (teammate)" : ""}</b></div>
     <div class="set-l">${o.count} card${o.count === 1 ? "" : "s"}${mate ? "" : ` \u00b7 ${cards.length} seen`}</div>
     ${cards.length ? `<div class="hv">${cards.map(c => `<div class="hvc">${cardHtml(c)}<small>${esc(cardName(c))}</small></div>`).join("")}</div>` : `<p class="hint">No cards revealed yet. Play an X-Ray to peek at this hand.</p>`}
@@ -189,7 +192,7 @@ function renderGame() {
     S.endGid = p.gid; S.endStage = 0; clearTimeout(S.endT); confetti();
     S.endT = setTimeout(() => { if (S.endStage === 0) { S.endStage = 1; renderGame(); } }, 3500);
   }
-  $("#gTitle").textContent = ["Ocho", p.mode === "chaotic" && "Chaotic", p.mode === "custom" && "Custom", p.team && "2v2", p.blitz && "\u26a1"].filter(Boolean).join(" ");
+  $("#gTitle").textContent = ["Ocho", p.mode === "chaotic" && "Chaotic", p.mode === "custom" && "Custom", p.team && (p.teamMode || "2v2"), p.blitz && "\u26a1"].filter(Boolean).join(" ");
   $("#gDir").innerHTML = p.dir > 0 ? "&#8635;" : "&#8634;";
   updSeats(p, opps, live);
   updPile(p);
@@ -426,7 +429,8 @@ function spinWheel(f) {
 }
 
 /* in-game chat: the input is a permanent bar at the bottom (the top-bar chat button just focuses it). Messages (and stickers) always stack on the left,
-   just above your hand; each new one slides in at the bottom and older ones glide up. They never take taps. */
+   just above your hand; each new one slides in at the bottom and older ones glide up. They never take taps.
+   In-game messages are sent with the game id: the server keeps them in that game only (S.data.gchat), they never appear in the lobby chat. */
 function placeFeed() {
   const f = $("#gchat"); if (!f) return;
   const m = $(".mine-area")?.getBoundingClientRect(), c = $("#gcomp"), top = c && !c.hidden ? c.getBoundingClientRect().top : Infinity;
@@ -439,12 +443,12 @@ function toggleGChat(force) {
 async function sendG() {
   const i = $("#gcIn"), text = i.value.trim(); if (!text) return;
   i.value = "";
-  await api("chat", { text }); poll();
+  await api("chat", { text, gid: S.data?.play?.gid }); poll();
 }
 $("#gcIn").onkeydown = e => { if (e.key === "Enter") sendG(); };
 $("#gcSend").onclick = sendG;
 $("#gcStk").onclick = () => { const m = $("#gcMenu"); m.hidden = !m.hidden; placeFeed(); };
-$("#gcMenu").onclick = stickerClick(() => toggleGChat(false));
+$("#gcMenu").onclick = stickerClick(() => toggleGChat(false), true);
 if (window.visualViewport) { // keep the bottom input above the on-screen keyboard
   const kb = () => { const v = visualViewport; document.documentElement.style.setProperty("--kb", Math.max(0, innerHeight - v.height - v.offsetTop) + "px"); placeFeed(); };
   visualViewport.addEventListener("resize", kb); visualViewport.addEventListener("scroll", kb);
@@ -465,7 +469,7 @@ function spawnBubble(c) {
   setTimeout(() => { if (!m.isConnected) return; m.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 300 }).onfinish = () => m.remove(); }, 6000);
 }
 function chatFx() {
-  const ch = S.data?.chat || [], p = S.data?.play, latest = ch.length ? ch[ch.length - 1].id : null;
+  const ch = S.data?.gchat || [], p = S.data?.play, latest = ch.length ? ch[ch.length - 1].id : null;
   if (!S.cInit || !p || S.gameHidden || $("#game").hidden) { S.cInit = true; S.cSeen = latest; return; }
   const idx = S.cSeen ? ch.findIndex(c => c.id === S.cSeen) : -1;
   const fresh = idx >= 0 ? ch.slice(idx + 1) : S.cSeen ? ch.slice(-3) : ch;

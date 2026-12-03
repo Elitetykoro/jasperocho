@@ -5,3 +5,14 @@
 .rbg::after{content:"";position:absolute;inset:0;background:radial-gradient(ellipse 72% 64% at 50% 46%,rgba(20,30,35,.92) 0 42%,rgba(20,30,35,.2) 100%)}
 .result .top{position:relative}
 .result h3{text-shadow:0 2px 6px rgba(0,0,0,.6)}
+
+/* Guess the Imposter results: same scatter, but with "?" cards (pure CSS) */
+.result.imp{background:#241b30}
+.result.imp .rbg::after{background:radial-gradient(ellipse 72% 64% at 50% 46%,rgba(30,20,40,.92) 0 42%,rgba(30,20,40,.2) 100%)}
+.rbg .q{position:absolute;width:46px;height:92px;border-radius:6px;transform:translateX(-50%) rotate(var(--r,0deg));box-shadow:0 3px 8px rgba(0,0,0,.45);display:grid;place-items:center;font:800 30px/1 "Open Sans",sans-serif;font-style:normal;color:rgba(255,255,255,.85);border:3px solid #fff}
+.rbg .q0{background:#5a2a3a}.rbg .q1{background:#3b2a5a}.rbg .q2{background:#2a3a5a}
+/* review pop-up of an imposter result: word + imposters */
+.revinfo{text-align:center;color:#dcdce0;line-height:1.7;font-size:16px}
+
+/* third team colour (Ocho 2v2v2) */
+.seat.tm2 .nm2{color:#b4d4ff}

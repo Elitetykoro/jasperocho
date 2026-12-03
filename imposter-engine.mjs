@@ -21,10 +21,13 @@ export function createGame(ids, opts, now) {
   return g;
 }
 
-const phase = (g, status, ms, now) => { g.status = status; g.span = ms; g.turnStart = now; g.deadline = now + ms; };
+// ms = 0 means "no timer": the phase waits until somebody acts (deadline far in the future).
+const phase = (g, status, ms, now) => { g.status = status; g.span = ms; g.turnStart = now; g.deadline = ms ? now + ms : Number.MAX_SAFE_INTEGER; };
 const isImp = (g, id) => g.imps.includes(id);
 const aliveImps = g => g.alive.filter(id => isImp(g, id));
 const aliveRegs = g => g.alive.filter(id => !isImp(g, id));
+// Everybody votes on the imposter's guess except the guesser: voted-out players and other imposters included.
+const apvVoters = g => g.order.filter(id => id !== g.guesser);
 
 // Everybody who has not typed anything gets a random word. The secret word is picked from the REGULAR players' words only
 // (never an imposter's word, not even one that is spelled the same), and the imposters get the hint that goes with it.
@@ -39,10 +42,10 @@ function pickWord(g, now) {
 }
 function startRound(g, now) {
   g.round++; g.speak = shuffle([...g.alive]); g.si = 0; g.votes = {}; g.res = null;
-  phase(g, "discuss", TURN_MS, now);
+  phase(g, "discuss", 0, now);
 }
 function nextSpeaker(g, now) {
-  if (++g.si >= g.speak.length) { g.votes = {}; phase(g, "vote", VOTE_MS, now); } else phase(g, "discuss", TURN_MS, now);
+  if (++g.si >= g.speak.length) { g.votes = {}; phase(g, "vote", VOTE_MS, now); } else phase(g, "discuss", 0, now);
 }
 
 function resolveVote(g, now) {
@@ -78,8 +81,8 @@ function finish(g, side, now) {
   phase(g, "done", 1, now);
 }
 function resolveApprove(g, now) {
-  const regs = aliveRegs(g), yes = regs.filter(id => g.apv[id] === true).length;
-  g.verdict = { ok: yes * 2 > regs.length, yes, no: regs.length - yes, of: regs.length };
+  const vs = apvVoters(g), yes = vs.filter(id => g.apv[id] === true).length;
+  g.verdict = { ok: yes * 2 > vs.length, yes, no: vs.length - yes, of: vs.length };
   phase(g, "verdict", VERDICT_MS, now);
 }
 
@@ -116,10 +119,10 @@ export function act(g, pid, a, now) {
     }
     case "approve": {
       if (g.status !== "approve") return "Nothing to vote on.";
-      if (!aliveRegs(g).includes(pid)) return "Only the regular players still in the game vote on this.";
+      if (pid === g.guesser) return "You can't vote on your own guess.";
       if (g.apv[pid] !== undefined) return "You already voted.";
       g.apv[pid] = !!a.yes;
-      if (aliveRegs(g).every(id => g.apv[id] !== undefined)) resolveApprove(g, now);
+      if (apvVoters(g).every(id => g.apv[id] !== undefined)) resolveApprove(g, now);
       return null;
     }
   }
@@ -158,7 +161,7 @@ export function viewFor(g, pid, now) {
   if (st === "vote") v.myVote = g.votes[pid] || null;
   if (st === "result") v.res = { elim: g.res.elim, elimImp: g.res.elimImp, why: g.res.why, tally: g.res.tally, votes: g.anon ? null : g.res.votes, n: g.res.n, of: g.res.of };
   if (st === "guess" || st === "approve" || st === "verdict") { v.guesser = g.guesser; if (st !== "guess") v.guess = g.guess; }
-  if (st === "approve") v.canApprove = g.alive.includes(pid) && !imp && g.apv[pid] === undefined;
+  if (st === "approve") v.canApprove = pid !== g.guesser && g.apv[pid] === undefined;
   if (st === "verdict") v.verdict = g.verdict;
   if (st === "done") { v.side = g.side; v.winners = g.winners; v.winner = g.winner; v.imps = g.imps; v.secret = g.secret; v.guesser = g.guesser; v.verdict = g.verdict; }
   return v;
@@ -173,6 +176,6 @@ export function botStep(g, bots, now) {
     else if (g.status === "discuss" && g.speak[g.si] === b && wait > 1500) act(g, b, { type: "said" }, now);
     else if (g.status === "vote" && g.alive.includes(b) && !g.votes[b] && wait > 2000) { const t = g.alive.filter(x => x !== b); act(g, b, { type: "vote", target: t[rnd(t.length)] }, now); }
     else if (g.status === "guess" && g.guesser === b && wait > 2000) act(g, b, { type: "guess", word: AUTO[rnd(AUTO.length)][0] }, now);
-    else if (g.status === "approve" && wait > 1500 && aliveRegs(g).includes(b) && g.apv[b] === undefined) act(g, b, { type: "approve", yes: Math.random() < .5 }, now);
+    else if (g.status === "approve" && wait > 1500 && b !== g.guesser && g.apv[b] === undefined) act(g, b, { type: "approve", yes: Math.random() < .5 }, now);
   }
 }

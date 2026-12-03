@@ -72,7 +72,7 @@ function render() {
   once("dm", [S.dm, d.dms, d.players], () => { if (S.dm) renderDM(); });
 
   const pl = d.play;
-  if (pl && S.fxGid !== pl.gid) { S.fxGid = pl.gid; resetTable(); S.fxSeq = pl.fx?.seq || 0; S.drawSeq = pl.draws?.seq || 0; S.lastSeq = pl.last?.seq || 0; S.gameHidden = false; S.sel = null; }
+  if (pl && S.fxGid !== pl.gid) { S.fxGid = pl.gid; resetTable(); S.fxSeq = pl.fx?.seq || 0; S.drawSeq = pl.draws?.seq || 0; S.lastSeq = pl.last?.seq || 0; S.gameHidden = false; S.sel = null; S.cInit = false; }
   if (pl?.status === "done") S.gameHidden = false;
   if (!pl) { S.fxGid = null; S.pick = null; }
   const { now, ...pk } = pl || {};
@@ -81,14 +81,17 @@ function render() {
 }
 
 // Game-log background: a scatter of Ocho cards (Assets/Games/Ocho/{Blue,Green,Yellow,Red}/{x}.png), the same for a given game every time.
-function rbgHtml(id) {
+// kind "imposter": the same scatter, but with "?" cards (pure CSS, see game-log.css).
+function rbgHtml(id, kind) {
   let h = 0; for (const ch of String(id)) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
   const r = () => (h = (h * 1664525 + 1013904223) >>> 0) / 4294967296;
   const cols = ["Blue", "Green", "Yellow", "Red"], vals = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "Skip", "Reverse", "Draw Two"];
   let o = "";
   for (let i = 0; i < 14; i++) {
     const row = i % 2, x = (i >> 1) / 6 * 100 + (r() - .5) * 5, y = row ? 50 + r() * 12 : -22 + r() * 12, rot = (r() - .5) * 56;
-    o += `<img src="/games/Ocho/${cols[(i + (r() * 4 | 0)) % 4]}/${encodeURIComponent(vals[r() * vals.length | 0])}.png" alt="" style="left:${x.toFixed(1)}%;top:${y.toFixed(1)}%;--r:${rot.toFixed(0)}deg" onerror="cardErr(this)">`;
+    o += kind === "imposter"
+      ? `<i class="q q${i % 3}" style="left:${x.toFixed(1)}%;top:${y.toFixed(1)}%;--r:${rot.toFixed(0)}deg">?</i>`
+      : `<img src="/games/Ocho/${cols[(i + (r() * 4 | 0)) % 4]}/${encodeURIComponent(vals[r() * vals.length | 0])}.png" alt="" style="left:${x.toFixed(1)}%;top:${y.toFixed(1)}%;--r:${rot.toFixed(0)}deg" onerror="cardErr(this)">`;
   }
   return o;
 }
@@ -98,7 +101,7 @@ function renderChat() {
   el.innerHTML = d.chat.map(c => {
     if (c.type === "result") {
       const W = c.winners || [c.winner];
-      return `<div class="result"><div class="rbg">${rbgHtml(c.id)}</div><div class="top"><h3>${W.map(id => esc(nick(id))).join(" &amp; ")} won</h3><div class="row">${c.players.map(id => { const p = player(id); return `<div class="p ${W.includes(id) ? "w" : ""}">${avatar(p, 64, W.includes(id) ? "ring" : "")}<span>${p?.wins ?? 0}<br>WINS</span></div>`; }).join("")}</div><div class="game">${esc(c.game)}</div></div><button class="review" data-review="${c.id}">REVIEW</button></div>`;
+      return `<div class="result${c.kind === "imposter" ? " imp" : ""}"><div class="rbg">${rbgHtml(c.id, c.kind)}</div><div class="top"><h3>${W.map(id => esc(nick(id))).join(" &amp; ")} won</h3><div class="row">${c.players.map(id => { const p = player(id); return `<div class="p ${W.includes(id) ? "w" : ""}">${avatar(p, 64, W.includes(id) ? "ring" : "")}<span>${(c.kind === "imposter" ? p?.iwins : p?.wins) ?? 0}<br>WINS</span></div>`; }).join("")}</div><div class="game">${esc(c.game)}</div></div><button class="review" data-review="${c.id}">REVIEW</button></div>`;
     }
     const p = player(c.from);
     if (c.system) return `<div class="sys">${esc(p?.nick)} ${esc(c.text)}</div>`;
@@ -192,20 +195,21 @@ function renderStickers() {
   $("#stickerMenu").innerHTML = html;
   if ($("#gcMenu")) $("#gcMenu").innerHTML = html;
 }
-// heart toggles a favourite (menu stays open); tapping the sticker sends it
-const stickerClick = after => async e => {
+// heart toggles a favourite (menu stays open); tapping the sticker sends it. inGame = sent from the in-game chat (goes to that game only, not the lobby chat)
+const stickerClick = (after, inGame) => async e => {
   const h = e.target.closest("[data-fav]");
   if (h) { toggleFav(h.dataset.fav); return renderStickers(); }
   const b = e.target.closest("[data-s]"); if (!b) return;
   $("#stickerMenu").hidden = true; after && after();
-  await api("chat", { sticker: b.dataset.s }); poll();
+  await api("chat", { sticker: b.dataset.s, ...(inGame ? { gid: S.data?.play?.gid } : {}) }); poll();
 };
 $("#stickerMenu").onclick = stickerClick();
 $("#chatList").onclick = e => {
   const b = e.target.closest("[data-review]"); if (!b) return;
   const c = S.data.chat.find(x => x.id === b.dataset.review); if (!c) return;
   const W = c.winners || [c.winner], ids = [...W, ...c.players.filter(id => !W.includes(id))];
-  openSheet(`<div class="endwrap">${sceneInner(ids, W, c.left)}<small>Tap to close</small></div>`, "center");
+  const info = c.imp ? `<div class="revinfo">The word was <b>${esc(c.imp.secret)}</b><br>Imposter${c.imp.imps.length > 1 ? "s" : ""}: <b>${c.imp.imps.map(id => esc(nick(id))).join(", ")}</b></div>` : "";
+  openSheet(`<div class="endwrap">${sceneInner(ids, W, c.left)}${info}<small>Tap to close</small></div>`, "center");
   $("#sheet").onclick = closeSheet;
 };
 
@@ -249,7 +253,7 @@ $("#onlineList").onclick = e => { const b = e.target.closest("[data-p]"); if (b)
 $("#dmsList").onclick = e => { const b = e.target.closest("[data-p]"); if (b) openDM(b.dataset.p); };
 function openPlayer(id) {
   const p = player(id), self = id === S.me;
-  openSheet(`<div class="panel">${avatar(p, 110)}<div class="nm">${esc(p.nick)}</div><div class="real">${esc(p.name)}</div><div class="stat"><b>${p.wins}</b><span>WINS</span></div>${self ? "" : `<button class="btn" id="msgBtn">Message</button>`}</div>`);
+  openSheet(`<div class="panel">${avatar(p, 110)}<div class="nm">${esc(p.nick)}</div><div class="real">${esc(p.name)}</div><div style="display:flex;gap:28px"><div class="stat"><b>${p.wins}</b><span>OCHO WINS</span></div><div class="stat"><b>${p.iwins || 0}</b><span>IMPOSTER WINS</span></div></div>${self ? "" : `<button class="btn" id="msgBtn">Message</button>`}</div>`);
   $("#sheet").onclick = e => { if (e.target === $("#sheet")) closeSheet(); };
   const c = $("#msgBtn"); if (c) c.onclick = () => openDM(id);
 }
@@ -301,7 +305,7 @@ function openProfile() {
     <div class="pbody"><div class="avwrap" id="avWrap">${avatar(me, 140)}<button class="cam" id="camBtn" aria-label="Change icon"><svg viewBox="0 0 24 24"><path d="M4 8h3l2-2h6l2 2h3v11H4V8Z"/><circle cx="12" cy="13" r="3.5"/></svg></button></div>
     <div class="nickrow"><input id="nickInput" value="${esc(me.nick)}" maxlength="20" aria-label="Nickname"><button class="btn" id="saveNick">Save</button></div>
     <div class="real">${esc(me.name)}</div>
-    <div class="stat"><b>${me.wins}</b><span>WINS</span></div>
+    <div style="display:flex;gap:28px"><div class="stat"><b>${me.wins}</b><span>OCHO WINS</span></div><div class="stat"><b>${me.iwins || 0}</b><span>IMPOSTER WINS</span></div></div>
     <button class="link" id="switchBtn">Not you? Switch player</button></div></div>`, true);
   $("#pBack").onclick = closeSheet;
   $("#camBtn").onclick = () => $("#fileInput").click();

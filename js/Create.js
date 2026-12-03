@@ -31,19 +31,23 @@ const loadDeck = pr => { const d = deckDefault(), s = pr.custom || {}; return Ob
 const PREF0 = { size: 4, mode: "normal", team: false, blitz: false, custom: null };
 const loadPrefs = () => { try { return { ...PREF0, ...JSON.parse(localStorage.getItem("ochoprefs:" + S.me) || "{}") }; } catch { return { ...PREF0 }; } };
 const savePrefs = p => { try { localStorage.setItem("ochoprefs:" + S.me, JSON.stringify(p)); } catch {} };
+// Team modes (player counts must match TEAM_MODES in ocho-engine.mjs). team is false (free for all) or one of these keys.
+const TEAMS = { "2v2": 4, "3v3": 6, "2v2v2": 6 };
+const TEAM_HINT = { "2v2": "4 players, 2 teams of 2.", "3v3": "6 players, 2 teams of 3.", "2v2v2": "6 players, 3 teams of 2." };
 
 function gameSettings(type, target) {
   if (type === "imposter") return imposterSettings(S.data.gameTypes.find(x => x.id === type));
   const t = S.data.gameTypes.find(x => x.id === type), pr = loadPrefs();
-  let size = target ? 2 : pr.size, mode = pr.mode, team = target ? false : pr.team, blitz = pr.blitz, custom = loadDeck(pr);
+  let size = target ? 2 : pr.size, mode = pr.mode, team = target ? false : (pr.team === true ? "2v2" : TEAMS[pr.team] ? pr.team : false), blitz = pr.blitz, custom = loadDeck(pr);
   const save = () => savePrefs({ size: target ? pr.size : size, mode, team: target ? pr.team : team, blitz, custom });
-  const players = () => (team ? 4 : size);
+  const players = () => (team ? TEAMS[team] : size);
   const hints = { normal: "Colors, numbers and the wild cards.", chaotic: "Adds Dead Red, Blue Ghost, Yellow Thief and Green Poison.", custom: "You decide how many of each card are in the deck." };
   const draw = () => {
     $("#sheet").innerHTML = `<div class="modal"><div class="gtop2"><button class="round" data-back="1" aria-label="Back">&#8249;</button>${cover(type)}<b>${esc(t.name)}</b></div>
-      ${target ? "" : `<div class="set-l">Teams</div><div class="seg two"><button data-t="0" class="${!team ? "on" : ""}">Free for all</button><button data-t="1" class="${team ? "on" : ""}">2v2</button></div>`}
+      ${target ? "" : `<div class="set-l">Teams</div><div class="seg two"><button data-t="0" class="${!team ? "on" : ""}">Free for all</button><button data-t="1" class="${team ? "on" : ""}">${team || "2v2"}</button></div>`}
+      ${target || !team ? "" : `<div class="seg">${Object.keys(TEAMS).map(k => `<button data-tm="${k}" class="${k === team ? "on" : ""}">${k}</button>`).join("")}</div>`}
       ${target || team ? "" : `<div class="set-l">How many players</div><div class="seg">${[2, 3, 4, 5, 6, 7, 8].map(n => `<button data-n="${n}" class="${n === size ? "on" : ""}">${n}</button>`).join("")}</div>`}
-      ${team ? `<p class="hint">4 players, random teams. Teammates sit opposite each other and see each other's hands. When one of you wins, you both win.</p>` : ""}
+      ${team ? `<p class="hint">${TEAM_HINT[team]} Random teams, teammates sit apart and see each other's hands. When one of you wins, you all win.</p>` : ""}
       <div class="set-l">Gamemode</div><div class="seg"><button data-m="normal" class="${mode === "normal" ? "on" : ""}">Normal</button><button data-m="chaotic" class="${mode === "chaotic" ? "on" : ""}">Chaotic</button><button data-m="custom" class="${mode === "custom" ? "on" : ""}">Custom</button></div>
       <p class="hint">${hints[mode]}</p>
       ${mode === "custom" ? `<button class="btn ghost" data-deck="1">Edit deck \u00b7 ${deckTotal(custom)} cards</button>` : ""}
@@ -53,10 +57,11 @@ function gameSettings(type, target) {
   draw();
   $("#sheet").onclick = async e => {
     if (e.target === $("#sheet")) return closeSheet();
-    const n = e.target.closest("[data-n]"), m = e.target.closest("[data-m]"), tm = e.target.closest("[data-t]"), b = e.target.closest("[data-b]");
+    const n = e.target.closest("[data-n]"), m = e.target.closest("[data-m]"), tm = e.target.closest("[data-t]"), sm = e.target.closest("[data-tm]"), b = e.target.closest("[data-b]");
     if (e.target.closest("[data-back]")) return openNewGame(target);
     if (n) { size = +n.dataset.n; save(); return draw(); }
-    if (tm) { team = tm.dataset.t === "1"; save(); return draw(); }
+    if (sm) { team = sm.dataset.tm; save(); return draw(); }
+    if (tm) { team = tm.dataset.t === "1" ? (team || "2v2") : false; save(); return draw(); }
     if (m) { mode = m.dataset.m; save(); return draw(); }
     if (b) { blitz = b.dataset.b === "1"; save(); return draw(); }
     if (e.target.closest("[data-deck]")) return deckEditor(type, target, custom, players());

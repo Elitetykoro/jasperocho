@@ -63,7 +63,7 @@ function mainHtml(p) {
   if (st === "approve") {
     const mine = p.me?.role === "regular" && p.me.word;
     return `<div class="ititle">${esc(nick(p.guesser))} guessed:</div><div class="iguess">${esc(p.guess)}</div>
-      ${p.canApprove ? `<p class="isub">The word was <b>${esc(mine)}</b>. Is the guess correct? (Close words and spelling mistakes are up to you.)</p><div class="iyn"><button class="btn" data-ap="1">Correct</button><button class="btn ghost" data-ap="0">Wrong</button></div>` : `<p class="isub">${p.alive && p.me?.role === "regular" ? "Waiting for the others..." : "The regular players are deciding if it is right..."}</p>`}`;
+      ${p.canApprove ? `<p class="isub">${mine ? `The word was <b>${esc(mine)}</b>. ` : ""}Is the guess correct? (Close words and spelling mistakes are up to you.)</p><div class="iyn"><button class="btn" data-ap="1">Correct</button><button class="btn ghost" data-ap="0">Wrong</button></div>` : `<p class="isub">${p.guesser === me ? "Everyone is deciding if your guess is right..." : "Waiting for the others..."}</p>`}`;
   }
   if (st === "verdict") {
     const v = p.verdict;
@@ -89,7 +89,7 @@ function renderImp() {
   const key = [p.status, p.round, p.guesser || "", p.submitted, p.alive, S.impShow, p.myVote || "", p.turn || "", p.canApprove, p.verdict?.ok].join("|");
   if (!typing || S.impKey !== key) { S.impKey = key; $("#iMain").innerHTML = mainHtml(p); }
   $("#iLive").innerHTML = liveHtml(p);
-  $("#iTm").hidden = p.status === "done";
+  $("#iTm").hidden = p.status === "done" || p.status === "discuss"; // no timer while somebody is saying a word
 }
 
 function impAct(body) {
@@ -113,7 +113,7 @@ $("#gBody").addEventListener("click", e => {
 /* phase timer bar (server time is authoritative; this only draws it) */
 setInterval(() => {
   const p = S.data?.play;
-  if (!p || p.type !== "imposter" || p.status === "done" || S.gameHidden) return;
+  if (!p || p.type !== "imposter" || p.status === "done" || p.status === "discuss" || S.gameHidden) return;
   const rem = p.deadline - (p.now + Date.now() - S.polledAt), f = Math.max(0, Math.min(1, rem / p.span));
   const b = $("#iTm .ibar"), s = $("#iTm .isec");
   if (b) { b.style.width = f * 100 + "%"; b.style.background = `hsl(${Math.round(f * 125)} 75% 48%)`; }
