@@ -7,11 +7,11 @@ const clean = s => String(s ?? "").trim().replace(/\s+/g, " ").slice(0, 24);
 const same = (a, b) => a.toLowerCase() === b.toLowerCase();
 
 // Used when somebody runs out of time in the word phase: [word, hint]
-const AUTO = [["Pizza", "Italy"], ["Elephant", "Zoo"], ["Guitar", "Strings"], ["Beach", "Sand"], ["Volcano", "Lava"], ["Bicycle", "Wheels"], ["Pancake", "Breakfast"], ["Robot", "Metal"], ["Library", "Books"], ["Snowman", "Winter"], ["Pirate", "Ship"], ["Football", "Goal"], ["Rainbow", "Colours"], ["Castle", "King"], ["Camera", "Photo"], ["Spider", "Web"], ["Rocket", "Space"], ["Cinema", "Popcorn"], ["Dentist", "Teeth"], ["Birthday", "Cake"]];
+const AUTO = [["Pizza","Italië"],["Olifant","Dierentuin"],["Gitaar","Snaren"],["Strand","Zand"],["Vulkaan","Lava"],["Fiets","Wielen"],["Pannenkoek","Stroop"],["Robot","Metaal"],["Bibliotheek","Boeken"],["Sneeuwpop","Winter"],["Piraat","Schip"],["Voetbal","Doelpunt"],["Regenboog","Kleuren"],["Kasteel","Koning"],["Camera","Foto"],["Spin","Web"],["Raket","Ruimte"],["Bioscoop","Popcorn"],["Tandarts","Tanden"],["Verjaardag","Taart"]];
 
 // At least 1 more regular player than imposters, and never fewer than 3 players: 1 imposter = 3+, 2 = 5+, 3 = 7+.
 export const minPlayers = imps => Math.max(3, 2 * imps + 1);
-export const startError = (n, imps) => (n < minPlayers(imps) ? `Need at least ${minPlayers(imps)} players${imps > 1 ? ` for ${imps} imposters` : ""}.` : null);
+export const startError = (n, imps) => (n < minPlayers(imps) ? `Minimaal ${minPlayers(imps)} spelers${imps > 1 ? ` voor ${imps} imposters` : ""}.` : null);
 
 // opts: { imposters: 1-3, anon: true|false }
 export function createGame(ids, opts, now) {
@@ -87,46 +87,46 @@ function resolveApprove(g, now) {
 }
 
 export function act(g, pid, a, now) {
-  if (!g.order.includes(pid)) return "You're not in this game.";
+  if (!g.order.includes(pid)) return "Je doet niet mee aan dit spel.";
   switch (a.type) {
     case "submit": {
-      if (g.status !== "words") return "Word phase is over.";
-      if (g.words[pid]) return "You already submitted.";
+      if (g.status !== "words") return "De inzendtijd is voorbij.";
+      if (g.words[pid]) return "Je hebt al iets ingestuurd.";
       const word = clean(a.word), hint = clean(a.hint);
-      if (!word || !hint) return "Fill in both the word and the hint.";
+      if (!word || !hint) return "Vul het woord en de hint in.";
       g.words[pid] = { word, hint };
       if (g.order.every(id => g.words[id])) pickWord(g, now);
       return null;
     }
     case "said":
-      if (g.status !== "discuss" || g.speak[g.si] !== pid) return "Not your turn.";
+      if (g.status !== "discuss" || g.speak[g.si] !== pid) return "Je bent niet aan de beurt.";
       nextSpeaker(g, now); return null;
     case "vote": {
-      if (g.status !== "vote") return "Voting is closed.";
-      if (!g.alive.includes(pid)) return "You are out of the game.";
-      if (g.votes[pid]) return "You already voted.";
-      if (a.target === pid) return "You can't vote for yourself.";
-      if (!g.alive.includes(a.target)) return "Pick a player who is still in.";
+      if (g.status !== "vote") return "De stemming is gesloten.";
+      if (!g.alive.includes(pid)) return "Je ligt eruit.";
+      if (g.votes[pid]) return "Je hebt al gestemd.";
+      if (a.target === pid) return "Je kunt niet op jezelf stemmen.";
+      if (!g.alive.includes(a.target)) return "Kies een speler die nog meedoet.";
       g.votes[pid] = a.target;
       if (Object.keys(g.votes).length === g.alive.length) resolveVote(g, now);
       return null;
     }
     case "guess": {
-      if (g.status !== "guess" || g.guesser !== pid) return "Not your guess.";
-      const w = clean(a.word); if (!w) return "Type your guess.";
+      if (g.status !== "guess" || g.guesser !== pid) return "Jij mag nu niet raden.";
+      const w = clean(a.word); if (!w) return "Vul je antwoord in.";
       g.guess = w; g.apv = {}; phase(g, "approve", APPROVE_MS, now);
       return null;
     }
     case "approve": {
-      if (g.status !== "approve") return "Nothing to vote on.";
-      if (pid === g.guesser) return "You can't vote on your own guess.";
-      if (g.apv[pid] !== undefined) return "You already voted.";
+      if (g.status !== "approve") return "Er valt niets te stemmen.";
+      if (pid === g.guesser) return "Je mag niet op je eigen antwoord stemmen.";
+      if (g.apv[pid] !== undefined) return "Je hebt al gestemd.";
       g.apv[pid] = !!a.yes;
       if (apvVoters(g).every(id => g.apv[id] !== undefined)) resolveApprove(g, now);
       return null;
     }
   }
-  return "Bad action.";
+  return "Ongeldige actie.";
 }
 
 // Called on every poll: moves on whatever phase ran out of time. Returns true if the game changed.

@@ -24,9 +24,9 @@ export const customTotal = c => CUSTOM_KEYS.reduce((t, k) => t + (c[k] || 0) * (
 export function sanitizeCustom(raw, players) {
   const c = {};
   for (const k of CUSTOM_KEYS) c[k] = Math.max(0, Math.min(customMax(k), parseInt(raw?.[k]) || 0));
-  if (!"123456789".split("").some(k => c[k] > 0)) return { error: "Custom deck needs at least one number card." };
+  if (!"123456789".split("").some(k => c[k] > 0)) return { error: "Kies minstens één cijferkaart." };
   const need = players * 8 + 12;
-  if (customTotal(c) < need) return { error: `Custom deck is too small: ${customTotal(c)} cards, need at least ${need}.` };
+  if (customTotal(c) < need) return { error: `Te weinig kaarten. Je hebt ${customTotal(c)} kaarten en je hebt er minstens zoveel nodig: ${need}.` };
   return { custom: c };
 }
 
@@ -107,7 +107,7 @@ function settle(g, now, force) {
 }
 
 export function canPlay(g, card) {
-  if (g.pending > 0) return isStopper(card);
+  if (g.pending > 0) return g.reflect ? card.k === "shield" : isStopper(card);
   return card.c === "wild" || card.c === g.color || card.k === g.top.k;
 }
 
@@ -124,8 +124,8 @@ export function act(g, pid, a, now) {
   return r;
 }
 function actInner(g, pid, a, now) {
-  if (g.status !== "play") return "Game is over.";
-  if (cur(g) !== pid) return "Not your turn.";
+  if (g.status !== "play") return "Het spel is afgelopen.";
+  if (cur(g) !== pid) return "Je bent niet aan de beurt.";
   const i = g.turn, n = g.order.length;
 
   if (a.type === "draw") {
@@ -133,17 +133,17 @@ function actInner(g, pid, a, now) {
     g.pending = 0; g.fx = null;
     draw(g, pid, k); tickPoison(g, pid, false);
     g.last = { seq: ++g.seq, pid, type: a.timeout ? "timeout" : "draw", n: k };
-    setTurn(g, nextIdx(g, i), now);
+    setTurn(g, g.reflect ? g.resume : nextIdx(g, i), now); g.reflect = false;
     return null;
   }
-  if (a.type !== "play") return "Bad action.";
+  if (a.type !== "play") return "Ongeldige actie.";
 
   const hand = g.hands[pid], ci = hand.findIndex(c => c.id === a.cardId);
-  if (ci < 0) return "Card not in hand.";
+  if (ci < 0) return "Je hebt die kaart niet.";
   const card = hand[ci];
-  if (!canPlay(g, card)) return "You can't play that card.";
+  if (!canPlay(g, card)) return "Die kaart mag nu niet.";
   let color = card.c;
-  if (card.c === "wild") { if (!COLORS.includes(a.color)) return "Pick a color."; color = a.color; }
+  if (card.c === "wild") { if (!COLORS.includes(a.color)) return "Kies een kleur."; color = a.color; }
 
   hand.splice(ci, 1);
   g.discard.push(g.top); g.top = card; g.color = color; g.fx = null;
@@ -163,7 +163,20 @@ function actInner(g, pid, a, now) {
       break;
     }
     case "shield": {
-      if (g.pending > 0) { const v = g.pendingFrom; draw(g, v, g.pending); g.pending = 0; g.fx = mkfx(g, "shield", pid, { targets: [v] }); }
+      if (g.pending > 0) {
+        const v = g.pendingFrom;
+        if (!g.reflect) g.resume = nt;
+        g.fx = mkfx(g, "shield", pid, { targets: [v] });
+        g.reflect = g.hands[v].some(c => c.k === "shield");
+        if (g.reflect) {
+          nt = g.order.indexOf(v);
+          g.pendingFrom = pid;
+        } else {
+          draw(g, v, g.pending);
+          g.pending = 0;
+          nt = g.resume;
+        }
+      }
       else g.fx = mkfx(g, "shield", pid);
       break;
     }
@@ -186,9 +199,12 @@ function actInner(g, pid, a, now) {
       break;
     }
     case "ghost": {
-      const min = Math.min(...others.map(o => g.hands[o].length));
+      // Compare hands before the Ghost left the hand. Opponents win ties.
+      const min = Math.min(hand.length + 1, ...others.map(o => g.hands[o].length));
       if (min <= 5) {
-        const c = others.filter(o => g.hands[o].length === min), loser = c[rnd(c.length)];
+        const c = others.filter(o => g.hands[o].length === min);
+        if (!c.length) c.push(pid);
+        const loser = c[rnd(c.length)];
         if (c.length > 1) {
           // tie: wheel decides. The 2 cards are dealt AFTER the wheel (settle), so the result isn't spoiled.
           g.fx = mkfx(g, "wheel", pid, { cands: c, loser, pendingDraw: 2, applyAt: now + WHEEL_MS });
@@ -246,7 +262,7 @@ export function viewFor(g, pid, now) {
   return {
     status: g.status, winner: g.winner, winners: g.winners || (g.winner ? [g.winner] : null), chaotic: g.chaotic, mode: g.mode, blitz: g.blitz, turnMs: g.turnMs, team: !!g.teams, teamMode: g.teamMode || (g.teams ? "2v2" : null), myTeam: g.teams ? g.teams[pid] : null, mates,
     order: g.order.map(id => ({ id, count: g.hands[id].length, poison: g.poison[id] || 0, team: g.teams ? g.teams[id] : null })),
-    turn: cur(g), dir: g.dir, top: g.top, color: g.color, pending: g.pending,
+    turn: cur(g), dir: g.dir, top: g.top, color: g.color, pending: g.pending, reflect: !!g.reflect,
     deadline: g.deadline, now, deck: g.deck.length,
     hand: mine, playable: myTurn ? mine.filter(c => canPlay(g, c)).map(c => c.id) : [],
     mateHands: Object.fromEntries(mates.map(m => [m, sortHand(g.hands[m])])),

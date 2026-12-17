@@ -59,7 +59,7 @@ function render() {
   if (!me) return;
   once("hdr", [me, d.online.length], () => {
     $("#profileBtn").innerHTML = avatar(me, 42);
-    $("#memberCount").textContent = d.players.length + " Members";
+    $("#memberCount").textContent = d.players.length + " leden";
     $("#onlineLbl").textContent = `ONLINE (${d.online.length})`;
   });
   setBadge("chat", chatUnread());
@@ -101,13 +101,13 @@ function renderChat() {
   el.innerHTML = d.chat.map(c => {
     if (c.type === "result") {
       const W = c.winners || [c.winner];
-      return `<div class="result${c.kind === "imposter" ? " imp" : ""}"><div class="rbg">${rbgHtml(c.id, c.kind)}</div><div class="top"><h3>${W.map(id => esc(nick(id))).join(" &amp; ")} won</h3><div class="row">${c.players.map(id => { const p = player(id); return `<div class="p ${W.includes(id) ? "w" : ""}">${avatar(p, 64, W.includes(id) ? "ring" : "")}<span>${(c.kind === "imposter" ? p?.iwins : p?.wins) ?? 0}<br>WINS</span></div>`; }).join("")}</div><div class="game">${esc(c.game)}</div></div><button class="review" data-review="${c.id}">REVIEW</button></div>`;
+      return `<div class="result${c.kind === "imposter" ? " imp" : ""}"><div class="rbg">${rbgHtml(c.id, c.kind)}</div><div class="top"><h3>${W.map(id => esc(nick(id))).join(" &amp; ")} wint</h3><div class="row">${c.players.map(id => { const p = player(id); return `<div class="p ${W.includes(id) ? "w" : ""}">${avatar(p, 64, W.includes(id) ? "ring" : "")}<span>${(c.kind === "imposter" ? p?.iwins : c.kind === "pesten" ? p?.pwins : p?.wins) ?? 0}<br>WINS</span></div>`; }).join("")}</div><div class="game">${esc(c.game)}</div></div><button class="review" data-review="${c.id}">BEKIJKEN</button></div>`;
     }
     const p = player(c.from);
     if (c.system) return `<div class="sys">${esc(p?.nick)} ${esc(c.text)}</div>`;
     const mine = c.from === S.me;
     const body = c.type === "sticker" ? `<img class="stk" src="${S.stickerBase}${encodeURIComponent(c.sticker)}" alt="" onerror="stkErr(this)">` : `<div class="bubble">${esc(c.text)}</div>`;
-    return `<div class="msg ${mine ? "me" : ""}">${avatar(p, 34)}<div class="col"><div class="who"><b>${mine ? "You" : esc(p?.nick)}</b><time>${fmtTime(c.ts)}</time></div>${body}</div></div>`;
+    return `<div class="msg ${mine ? "me" : ""}">${avatar(p, 34)}<div class="col"><div class="who"><b>${mine ? "Jij" : esc(p?.nick)}</b><time>${fmtTime(c.ts)}</time></div>${body}</div></div>`;
   }).join("");
   if (nearBottom) { el.scrollTop = el.scrollHeight; el.querySelectorAll("img").forEach(i => i.addEventListener("load", () => el.scrollTop = el.scrollHeight)); }
 }
@@ -120,18 +120,18 @@ function renderGames() {
     // the X (cancel) is always available: the host any time, and any player once the game has started
     const inGame = g.players.includes(S.me), canX = inGame && (g.host === S.me || g.started);
     const slots = Array.from({ length: g.open ? g.players.length : g.slots }, (_, i) => { const p = player(g.players[i]); return `<div class="slot">${avatar(p, 52)}<span>${p ? esc(p.nick) : ""}</span></div>`; }).join("");
-    const label = g.open ? `${g.players.length} player${g.players.length === 1 ? "" : "s"} \u00b7 ${g.opts?.imposters || 1} imposter${(g.opts?.imposters || 1) > 1 ? "s" : ""}` : g.invited ? `1v1 vs ${esc(nick(g.invited))}` : `${g.players.length}/${g.slots}`;
+    const label = g.type === "bimbam" ? `${g.players.length} speler${g.players.length === 1 ? "" : "s"} \u00b7 ${g.opts?.secs || 60}s` : g.open ? `${g.players.length} speler${g.players.length === 1 ? "" : "s"} \u00b7 ${g.opts?.imposters || 1} imposter${(g.opts?.imposters || 1) > 1 ? "s" : ""}` : g.invited ? `1v1 vs ${esc(nick(g.invited))}` : `${g.players.length}/${g.slots}`;
     const btn = g.started
-      ? (inGame ? `<button class="btn" data-resume="${g.gid}">${g.done ? "View result" : "Resume game"}</button>` : `<div class="inprog">In progress</div>`)
-      : (inGame ? (g.open && g.host === S.me ? `<button class="btn" data-start="${g.gid}">Play</button>` : `<button class="btn ghost" data-leave="${g.gid}">Leave</button>`) : `<button class="btn" data-join="${g.gid}">Join</button>`);
-    return `<div class="game-card">${canX ? `<button class="x" data-cancel="${g.gid}" data-started="${g.started ? 1 : ""}" aria-label="Remove game"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>` : ""}<div class="gh ${canX ? "hx" : ""}"><span class="gn">${esc(g.name)}</span><span class="gs">${label}</span></div><div class="slots">${slots}</div>${btn}</div>`;
+      ? (inGame ? `<button class="btn" data-resume="${g.gid}">${g.done ? "Bekijk uitslag" : "Verder spelen"}</button>` : `<div class="inprog">Bezig</div>`)
+      : (inGame ? (g.open && g.host === S.me ? `${g.type === "bimbam" ? `<button class="btn ghost" data-order="${g.gid}">Volgorde kiezen</button>` : ""}<button class="btn" data-start="${g.gid}">Spelen</button>` : `<button class="btn ghost" data-leave="${g.gid}">Verlaten</button>`) : `<button class="btn" data-join="${g.gid}">Meedoen</button>`);
+    return `<div class="game-card">${canX ? `<button class="x" data-cancel="${g.gid}" data-started="${g.started ? 1 : ""}" aria-label="Spel verwijderen"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>` : ""}<div class="gh ${canX ? "hx" : ""}"><span class="gn">${esc(g.name)}</span><span class="gs">${label}</span></div><div class="slots">${slots}</div>${btn}</div>`;
   }).join("");
 }
 
 function renderOnline() {
   const d = S.data, list = d.players.filter(p => d.online.includes(p.id));
   const row = p => `<button class="prow" data-p="${p.id}">${avatar(p, 50)}<div class="nm">${esc(p.nick)}${p.id === S.me ? ' <span class="real">(you)</span>' : ""}</div>${p.id !== S.me && unread(p.id) ? '<span class="dot"></span>' : ""}</button>`;
-  $("#onlineList").innerHTML = list.length ? list.map(row).join("") : `<div class="none-online">Nobody online</div>`;
+  $("#onlineList").innerHTML = list.length ? list.map(row).join("") : `<div class="none-online">Niemand online</div>`;
 }
 
 function renderDms() {
@@ -141,7 +141,7 @@ function renderDms() {
   $("#dmsEmpty").hidden = th.length > 0;
   $("#dmsList").innerHTML = th.map(t => {
     const p = player(t.id), l = t.last;
-    const prev = l.system ? `${l.from === S.me ? "You" : p.nick} ${l.text}` : (l.from === S.me ? "You: " : "") + l.text;
+    const prev = l.system ? `${l.from === S.me ? "Jij" : p.nick} ${l.text}` : (l.from === S.me ? "Jij: " : "") + l.text;
     return `<button class="prow dmrow" data-p="${t.id}">${avatar(p, 50)}<div class="dmtxt"><div class="nm">${esc(p.nick)}</div><div class="prev">${esc(prev)}</div></div><div class="dmside"><time>${fmtTime(l.ts)}</time>${unread(t.id) ? '<span class="dot"></span>' : ""}</div></button>`;
   }).join("");
 }
@@ -190,8 +190,8 @@ function toggleFav(f) { const l = getFavs(), i = l.indexOf(f); if (i < 0) l.push
 function renderStickers() {
   const fav = new Set(getFavs()), list = [...S.stickers.filter(f => fav.has(f)), ...S.stickers.filter(f => !fav.has(f))];
   const html = list.length
-    ? list.map(f => `<div class="stk${fav.has(f) ? " fav" : ""}" data-s="${esc(f)}"><img src="${S.stickerBase}${encodeURIComponent(f)}" alt="" onerror="stkErr(this)"><span class="heart" data-fav="${esc(f)}" role="button" aria-label="Favorite">${HEART}</span></div>`).join("")
-    : `<div class="none">No stickers yet. Add PNGs to Assets/General/Stickers.</div>`;
+    ? list.map(f => `<div class="stk${fav.has(f) ? " fav" : ""}" data-s="${esc(f)}"><img src="${S.stickerBase}${encodeURIComponent(f)}" alt="" onerror="stkErr(this)"><span class="heart" data-fav="${esc(f)}" role="button" aria-label="Favoriet">${HEART}</span></div>`).join("")
+    : `<div class="none">Nog geen stickers. Voeg PNG’s toe aan Assets/General/Stickers.</div>`;
   $("#stickerMenu").innerHTML = html;
   if ($("#gcMenu")) $("#gcMenu").innerHTML = html;
 }
@@ -208,17 +208,18 @@ $("#chatList").onclick = e => {
   const b = e.target.closest("[data-review]"); if (!b) return;
   const c = S.data.chat.find(x => x.id === b.dataset.review); if (!c) return;
   const W = c.winners || [c.winner], ids = [...W, ...c.players.filter(id => !W.includes(id))];
-  const info = c.imp ? `<div class="revinfo">The word was <b>${esc(c.imp.secret)}</b><br>Imposter${c.imp.imps.length > 1 ? "s" : ""}: <b>${c.imp.imps.map(id => esc(nick(id))).join(", ")}</b></div>` : "";
-  openSheet(`<div class="endwrap">${sceneInner(ids, W, c.left)}${info}<small>Tap to close</small></div>`, "center");
+  const info = c.imp ? `<div class="revinfo">Het woord was <b>${esc(c.imp.secret)}</b><br>Imposter${c.imp.imps.length > 1 ? "s" : ""}: <b>${c.imp.imps.map(id => esc(nick(id))).join(", ")}</b></div>` : "";
+  openSheet(`<div class="endwrap">${sceneInner(ids, W, c.left)}${info}<small>Tik om te sluiten</small></div>`, "center");
   $("#sheet").onclick = closeSheet;
 };
 
 /* ---------- games tab ---------- */
 $("#gamesList").onclick = async e => {
-  const j = e.target.closest("[data-join]"), l = e.target.closest("[data-leave]"), c = e.target.closest("[data-cancel]"), r = e.target.closest("[data-resume]"), st = e.target.closest("[data-start]");
+  const j = e.target.closest("[data-join]"), l = e.target.closest("[data-leave]"), c = e.target.closest("[data-cancel]"), r = e.target.closest("[data-resume]"), st = e.target.closest("[data-start]"), od = e.target.closest("[data-order]");
   if (r) { S.playGid = r.dataset.resume; S.gameHidden = false; S.last.play = null; await poll(); return; }
+  if (od) return openBbbOrder(od.dataset.order);
   if (st) { await api("game/start", { gid: st.dataset.start }); poll(); return; }
-  if (c && c.dataset.started && !confirm("Cancel this game for everyone?")) return;
+  if (c && c.dataset.started && !confirm("Dit spel voor iedereen stoppen?")) return;
   if (j) await api("game/join", { gid: j.dataset.join });
   if (l) await api("game/leave", { gid: l.dataset.leave });
   if (c) await api("game/cancel", { gid: c.dataset.cancel });
@@ -253,17 +254,17 @@ $("#onlineList").onclick = e => { const b = e.target.closest("[data-p]"); if (b)
 $("#dmsList").onclick = e => { const b = e.target.closest("[data-p]"); if (b) openDM(b.dataset.p); };
 function openPlayer(id) {
   const p = player(id), self = id === S.me;
-  openSheet(`<div class="panel">${avatar(p, 110)}<div class="nm">${esc(p.nick)}</div><div class="real">${esc(p.name)}</div><div style="display:flex;gap:28px"><div class="stat"><b>${p.wins}</b><span>OCHO WINS</span></div><div class="stat"><b>${p.iwins || 0}</b><span>IMPOSTER WINS</span></div></div>${self ? "" : `<button class="btn" id="msgBtn">Message</button>`}</div>`);
+  openSheet(`<div class="panel">${avatar(p, 110)}<div class="nm">${esc(p.nick)}</div><div class="real">${esc(p.name)}</div><div style="display:flex;gap:12px;flex-wrap:wrap;justify-content:center"><div class="stat"><b>${p.wins}</b><span>OCHO ZEGES</span></div><div class="stat"><b>${p.iwins || 0}</b><span>IMPOSTER ZEGES</span></div><div class="stat"><b>${p.pwins || 0}</b><span>PESTEN ZEGES</span></div></div>${self ? "" : `<button class="btn" id="msgBtn">Bericht</button>`}</div>`);
   $("#sheet").onclick = e => { if (e.target === $("#sheet")) closeSheet(); };
   const c = $("#msgBtn"); if (c) c.onclick = () => openDM(id);
 }
 function openDM(id) {
   const p = player(id);
-  openSheet(`<div class="profile dm"><div class="bar"><button class="round" id="dBack" aria-label="Back">&#8249;</button>${avatar(p, 36)}<span>${esc(p.nick)}</span></div>
+  openSheet(`<div class="profile dm"><div class="bar"><button class="round" id="dBack" aria-label="Terug">&#8249;</button>${avatar(p, 36)}<span>${esc(p.nick)}</span></div>
     <div id="dmList"></div>
-    <div class="composer"><button class="ico" id="dGame" aria-label="Challenge to 1v1"><svg viewBox="0 0 24 24"><path d="M6 8h12a4 4 0 0 1 3.9 4.9l-.8 3.6a2.5 2.5 0 0 1-4.2 1.2L15 16H9l-1.9 1.7a2.5 2.5 0 0 1-4.2-1.2l-.8-3.6A4 4 0 0 1 6 8Z"/><path d="M8 10.5v3M6.5 12h3"/><circle cx="15.5" cy="11.5" r=".6"/><circle cx="17.5" cy="13" r=".6"/></svg></button>
-    <input id="dInput" type="text" placeholder="Say hello..." maxlength="500" autocomplete="off" enterkeyhint="send">
-    <button class="ico send" id="dSend" aria-label="Send"><svg viewBox="0 0 24 24"><path d="M3 11.5 21 3l-8.5 18-2.2-7.3L3 11.5Z"/></svg></button></div></div>`, true);
+    <div class="composer"><button class="ico" id="dGame" aria-label="Uitdagen voor 1 tegen 1"><svg viewBox="0 0 24 24"><path d="M6 8h12a4 4 0 0 1 3.9 4.9l-.8 3.6a2.5 2.5 0 0 1-4.2 1.2L15 16H9l-1.9 1.7a2.5 2.5 0 0 1-4.2-1.2l-.8-3.6A4 4 0 0 1 6 8Z"/><path d="M8 10.5v3M6.5 12h3"/><circle cx="15.5" cy="11.5" r=".6"/><circle cx="17.5" cy="13" r=".6"/></svg></button>
+    <input id="dInput" type="text" placeholder="Zeg hallo..." maxlength="500" autocomplete="off" enterkeyhint="send">
+    <button class="ico send" id="dSend" aria-label="Versturen"><svg viewBox="0 0 24 24"><path d="M3 11.5 21 3l-8.5 18-2.2-7.3L3 11.5Z"/></svg></button></div></div>`, true);
   S.dm = id;
   $("#dBack").onclick = closeSheet;
   $("#dGame").onclick = () => { const k = id; closeSheet(); openNewGame(k); };
@@ -286,7 +287,7 @@ function renderDM() {
     if (m.system) return `<div class="sys">${esc(nick(m.from))} ${esc(m.text)}</div>`;
     const mine = m.from === S.me;
     return `<div class="msg ${mine ? "me" : ""}">${mine ? "" : avatar(player(m.from), 34)}<div class="col"><div class="bubble">${esc(m.text)}</div><time class="t">${fmtTime(m.ts)}</time></div></div>`;
-  }).join("") : `<div class="sys">No messages yet. Use the game icon to challenge ${esc(nick(id))} to a 1v1.</div>`;
+  }).join("") : `<div class="sys">Nog geen berichten. Daag via het spelicoon ${esc(nick(id))} uit voor een duel.</div>`;
   if (near) el.scrollTop = el.scrollHeight;
   markSeen(k);
 }
@@ -301,15 +302,15 @@ function markSeen(k) {
 $("#profileBtn").onclick = openProfile;
 function openProfile() {
   const me = player(S.me);
-  openSheet(`<div class="profile"><div class="bar"><button class="round" id="pBack" aria-label="Back">&#8249;</button>Profile</div>
-    <div class="pbody"><div class="avwrap" id="avWrap">${avatar(me, 140)}<button class="cam" id="camBtn" aria-label="Change icon"><svg viewBox="0 0 24 24"><path d="M4 8h3l2-2h6l2 2h3v11H4V8Z"/><circle cx="12" cy="13" r="3.5"/></svg></button></div>
-    <div class="nickrow"><input id="nickInput" value="${esc(me.nick)}" maxlength="20" aria-label="Nickname"><button class="btn" id="saveNick">Save</button></div>
+  openSheet(`<div class="profile"><div class="bar"><button class="round" id="pBack" aria-label="Terug">&#8249;</button>Profiel</div>
+    <div class="pbody"><div class="avwrap" id="avWrap">${avatar(me, 140)}<button class="cam" id="camBtn" aria-label="Foto wijzigen"><svg viewBox="0 0 24 24"><path d="M4 8h3l2-2h6l2 2h3v11H4V8Z"/><circle cx="12" cy="13" r="3.5"/></svg></button></div>
+    <div class="nickrow"><input id="nickInput" value="${esc(me.nick)}" maxlength="20" aria-label="Bijnaam"><button class="btn" id="saveNick">Opslaan</button></div>
     <div class="real">${esc(me.name)}</div>
-    <div style="display:flex;gap:28px"><div class="stat"><b>${me.wins}</b><span>OCHO WINS</span></div><div class="stat"><b>${me.iwins || 0}</b><span>IMPOSTER WINS</span></div></div>
-    <button class="link" id="switchBtn">Not you? Switch player</button></div></div>`, true);
+    <div style="display:flex;gap:12px;flex-wrap:wrap;justify-content:center"><div class="stat"><b>${me.wins}</b><span>OCHO ZEGES</span></div><div class="stat"><b>${me.iwins || 0}</b><span>IMPOSTER ZEGES</span></div><div class="stat"><b>${me.pwins || 0}</b><span>PESTEN ZEGES</span></div></div>
+    <button class="link" id="switchBtn">Iemand anders? Wissel van speler</button></div></div>`, true);
   $("#pBack").onclick = closeSheet;
   $("#camBtn").onclick = () => $("#fileInput").click();
-  $("#saveNick").onclick = async () => { await api("profile", { nick: $("#nickInput").value }); await poll(); toast("Saved"); };
+  $("#saveNick").onclick = async () => { await api("profile", { nick: $("#nickInput").value }); await poll(); toast("Opgeslagen"); };
   $("#switchBtn").onclick = () => { closeSheet(); clearTimeout(S.timer); localStorage.removeItem("me"); S.me = null; $("#game").hidden = true; showPicker(); };
 }
 $("#fileInput").onchange = async e => {

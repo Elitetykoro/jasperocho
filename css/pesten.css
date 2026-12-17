@@ -1,0 +1,41 @@
+.pcover,#pTable{background:radial-gradient(ellipse at 50% 35%,#206955,#0d302d);color:white}
+.pcover{display:grid;place-items:center;font: bold 32px Georgia}
+#pTable{overflow:auto;flex:1;text-align:center;padding:18px 12px 95px;display:flex;flex-direction:column;align-items:center;gap:14px}
+#pTable>*{flex-shrink:0}
+.pSeats,.pHand,.pCenter{display:flex;flex-wrap:wrap;justify-content:center;gap:8px}
+.pSeats>div{display:flex;align-items:center;gap:5px;padding:4px 8px;border-radius:22px;background:#082c29}
+.pSeats span{max-width:85px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pSeats .active{box-shadow:0 0 0 2px #ffd684}
+.pface,.pBack{border-radius:8px;width:62px;height:90px;display:grid;place-items:center;background:ivory;color:#142332;box-shadow:0 3px 6px #0004;font: bold 19px Georgia}
+.pface strong{font-size:34px}.pface.pred{color:#c82e43}
+.pface b{font-size:16px}
+.pCenter{gap:20px;margin:8px 0}
+.pCenter>*{width:82px;height:118px}
+.pBack{color:white;border:4px solid ivory;background:repeating-linear-gradient(45deg,#344673 0 4px,#253660 4px 8px);font-size:30px}
+.pHand button{padding:0;background:none;border:0}
+.pHand button:disabled{opacity:.55}
+.pHand button:enabled .pface{outline:2px solid #ffdc72}
+#pTable .btn{max-width:220px}
+#themeLog{overflow:auto;max-height:42vh;overflow-wrap:anywhere}
+#themeLog p{padding:8px 0;border-bottom:1px solid #ffffff24}
+#themeLog small{display:block;opacity:.72}
+.pHand button{touch-action:none;cursor:grab;position:relative}
+.pHand button.pMoving{pointer-events:none;z-index:5;opacity:1;cursor:grabbing;filter:drop-shadow(0 10px 8px #0006)}
+.pHand button.pDrop .pface{outline:3px dashed #7bffdc;transform:scale(.88)}
+.pHand button.dim .pface,.pOpen button:disabled{opacity:.64;outline:none}
+.pTools,.pOpen{display:flex;justify-content:center;align-items:center;gap:8px;flex-wrap:wrap}
+.pTools button{border:1px solid #ffffff50;padding:7px 14px;border-radius:20px;background:#082c29;color:white;font-weight:bold}
+.pTools small{color:#c4e7da}
+.pJoker{position:relative;overflow:hidden;background:#fffcf0}
+.pJoker i{font:normal 64px/1 "Segoe UI Emoji","Apple Color Emoji","Noto Color Emoji",sans-serif}
+.pCenter .pJoker i{font-size:82px}
+.pJoker b{position:absolute;font:bold 9px Georgia;letter-spacing:1px;left:5px;top:4px}
+.pJoker b:last-child{inset:auto 5px 4px auto;transform:rotate(180deg)}
+.pOpen button{background:none;border:none;padding:0}
+.pOpen button:enabled{outline:2px solid #ffdc72;border-radius:8px}
+.pOpen .pface,.pOpen .pBack{width:49px;height:68px}
+.pOpen .pface strong{font-size:25px}
+.pBlank{display:grid;place-items:center;border:2px dashed #ffffff55;border-radius:10px}
+#pTable{gap:10px}
+.pHand button.chosen .pface{outline:4px solid #68ffca;transform:translateY(-6px)}
+.modal.pestModal{max-height:88dvh;overflow-y:auto}.pestModal li{margin-bottom:5px}.pestModal ul{padding-left:18px}

@@ -21,7 +21,7 @@ async function api(route, body) {
     const j = await r.json();
     if (j.error) toast(j.error);
     return j;
-  } catch { toast("Connection problem"); return {}; }
+  } catch { toast("Verbindingsprobleem"); return {}; }
 }
 function toast(t) { const e = $("#toast"); e.textContent = t; e.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => e.hidden = true, 2200); }
 

@@ -2,7 +2,7 @@
    Table screen for the imposter game. renderGame() (ocho.js) hands over to renderImp() when the play state has type "imposter".
    Load order in index.html: core, lobby, create, ocho, imposter, boot. Uses (at call time): $, S, api, esc, avatar, nick, player, poll, applyPlay, confetti, renderGame, resetTable. */
 
-const impShell = () => `<div class="gtop"><button class="round" id="iMin" aria-label="Minimize">&#8249;</button><b>Guess the Imposter</b></div>
+const impShell = () => `<div class="gtop"><button class="round" id="iMin" aria-label="Minimaliseren">&#8249;</button><b>Wie is de imposter?</b></div>
 <div id="imp"><div class="itm" id="iTm"><i class="ibar"></i><span class="isec"></span></div><div id="iMain"></div><div id="iLive"></div></div>`;
 
 const chip = (id, cls = "", mark = "") => `<div class="ichip ${cls}">${avatar(player(id), 44)}<span>${esc(nick(id))}</span>${mark ? `<i class="mk">${mark}</i>` : ""}</div>`;
@@ -12,70 +12,70 @@ const chips = (ids, f) => `<div class="ichips">${ids.map(id => f(id)).join("")}<
 function roleCard(p) {
   if (!p.me) return "";
   const m = p.me, open = S.impShow;
-  const body = !open ? `<small>Tap to see your role</small><b>&bull;&bull;&bull;</b>`
-    : m.role === "imposter" ? `<small>You are the</small><b>IMPOSTER</b><span>Hint: <em>${esc(m.hint)}</em></span>`
-    : `<small>The secret word is</small><b>${esc(m.word)}</b>`;
-  return `<button class="irole ${open ? m.role : ""}" data-show="1">${body}${open ? "<i>tap to hide</i>" : ""}</button>`;
+  const body = !open ? `<small>Tik om je rol te zien</small><b>&bull;&bull;&bull;</b>`
+    : m.role === "imposter" ? `<small>Jij bent de</small><b>IMPOSTER</b><span>Hint: <em>${esc(m.hint)}</em></span>`
+    : `<small>Het geheime woord is</small><b>${esc(m.word)}</b>`;
+  return `<button class="irole ${open ? m.role : ""}" data-show="1">${body}${open ? "<i>tik om te verbergen</i>" : ""}</button>`;
 }
 
 function liveHtml(p) {
   const st = p.status;
-  if (st === "words") return `<div class="isub">${p.order.filter(o => o.done).length}/${p.order.length} submitted</div>` + chips(p.order.map(o => o.id), id => chip(id, "", p.order.find(o => o.id === id).done ? "&#10003;" : ""));
-  if (st === "discuss") return `<div class="isub">Speaking order</div>` + chips(p.speak, id => { const i = p.speak.indexOf(id); return chip(id, id === p.turn ? "cur" : "", i < p.si ? "&#10003;" : ""); });
-  if (st === "vote") return `<div class="isub">Voted: ${p.order.filter(o => o.alive && o.done).length}/${p.order.filter(o => o.alive).length}</div>` + chips(p.order.filter(o => o.alive).map(o => o.id), id => chip(id, "", p.order.find(o => o.id === id).done ? "&#10003;" : ""));
+  if (st === "words") return `<div class="isub">${p.order.filter(o => o.done).length}/${p.order.length} ingestuurd</div>` + chips(p.order.map(o => o.id), id => chip(id, "", p.order.find(o => o.id === id).done ? "&#10003;" : ""));
+  if (st === "discuss") return `<div class="isub">Spreekvolgorde</div>` + chips(p.speak, id => { const i = p.speak.indexOf(id); return chip(id, id === p.turn ? "cur" : "", i < p.si ? "&#10003;" : ""); });
+  if (st === "vote") return `<div class="isub">Gestemd: ${p.order.filter(o => o.alive && o.done).length}/${p.order.filter(o => o.alive).length}</div>` + chips(p.order.filter(o => o.alive).map(o => o.id), id => chip(id, "", p.order.find(o => o.id === id).done ? "&#10003;" : ""));
   return "";
 }
 
 function mainHtml(p) {
   const me = S.me, st = p.status, out = !p.alive;
-  const outNote = out && st !== "done" ? `<p class="isub">You are out. You can keep watching.</p>` : "";
+  const outNote = out && st !== "done" ? `<p class="isub">Je ligt eruit. Je kunt blijven kijken.</p>` : "";
   if (st === "words") {
-    if (p.submitted) return `<div class="ititle">Word submitted &#10003;</div><p class="isub">Waiting for the others...</p>`;
-    return `<div class="ititle">Type a word</div><p class="isub">Any word you like, and a hint that points at it. Everybody types one, so nobody can tell who the imposter is.</p>
-      <label class="il">Your word<input id="iWord" maxlength="24" autocomplete="off" placeholder="e.g. Pizza"></label>
-      <label class="il">Hint for the imposter<input id="iHint" maxlength="24" autocomplete="off" placeholder="e.g. Italy"></label>
-      <button class="btn" id="iSubmit">Submit</button>`;
+    if (p.submitted) return `<div class="ititle">Woord ingestuurd &#10003;</div><p class="isub">Wachten op de anderen...</p>`;
+    return `<div class="ititle">Vul een woord in</div><p class="isub">Kies een woord en een bijpassende hint. Iedereen doet mee, zodat de imposter geheim blijft.</p>
+      <label class="il">Jouw woord<input id="iWord" maxlength="24" autocomplete="off" placeholder="Bijv. pizza"></label>
+      <label class="il">Hint voor de imposter<input id="iHint" maxlength="24" autocomplete="off" placeholder="Bijv. Italië"></label>
+      <button class="btn" id="iSubmit">Versturen</button>`;
   }
   if (st === "discuss") {
     const mine = p.turn === me;
-    return `${roleCard(p)}<div class="ititle">Round ${p.round}</div>${outNote}
-      ${mine ? `<p class="isub">Say a word out loud that you connect with the secret word.</p><button class="btn big" id="iSay">I said my word</button>` : `<p class="isub"><b>${esc(nick(p.turn))}</b> is saying a word...</p>`}`;
+    return `${roleCard(p)}<div class="ititle">Ronde ${p.round}</div>${outNote}
+      ${mine ? `<p class="isub">Zeg hardop een woord dat bij het geheime woord past.</p><button class="btn big" id="iSay">Ik heb mijn woord gezegd</button>` : `<p class="isub"><b>${esc(nick(p.turn))}</b> noemt een woord...</p>`}`;
   }
   if (st === "vote") {
-    if (out) return `<div class="ititle">Voting</div>${outNote}`;
+    if (out) return `<div class="ititle">Stemmen</div>${outNote}`;
     const others = p.order.filter(o => o.alive && o.id !== me);
-    return `${roleCard(p)}<div class="ititle">Who is the imposter?</div><p class="isub">${p.myVote ? `You voted for ${esc(nick(p.myVote))}. Waiting for the others...` : "Tap a player to vote. You can't vote for yourself."}</p>
+    return `${roleCard(p)}<div class="ititle">Wie is de imposter?</div><p class="isub">${p.myVote ? `Je stemde op ${esc(nick(p.myVote))}. Wachten op the others...` : "Tik op een andere speler om te stemmen."}</p>
       <div class="ivote">${others.map(o => `<button class="${p.myVote === o.id ? "on" : ""}" data-vote="${o.id}" ${p.myVote ? "disabled" : ""}>${avatar(player(o.id), 48)}<span>${esc(nick(o.id))}</span></button>`).join("")}</div>`;
   }
   if (st === "result") {
     const r = p.res, who = r.elim ? esc(nick(r.elim)) : "";
-    const head = r.elim ? `<div class="ititle">${who} is out</div><p class="isub">${r.elimImp ? `${who} was an <b>imposter</b>!` : `${who} was <b>not</b> the imposter.`}</p>`
-      : `<div class="ititle">Nobody is out</div><p class="isub">${r.why === "tie" ? "The vote was tied." : `Not enough votes (${r.n} of ${r.of} voted).`}</p>`;
+    const head = r.elim ? `<div class="ititle">${who} ligt eruit</div><p class="isub">${r.elimImp ? `${who} was een <b>imposter</b>!` : `${who} was <b>niet</b> de imposter.`}</p>`
+      : `<div class="ititle">Niemand ligt eruit</div><p class="isub">${r.why === "tie" ? "De stemmen zijn gelijk verdeeld." : `Te weinig stemmen (${r.n} van ${r.of} gestemd).`}</p>`;
     const ids = Object.keys(r.tally).sort((a, b) => r.tally[b] - r.tally[a]);
     const rows = ids.map(id => `<div class="irow">${avatar(player(id), 36)}<b>${esc(nick(id))}</b><span>${r.votes ? Object.keys(r.votes).filter(v => r.votes[v] === id).map(v => esc(nick(v))).join(", ") : ""}</span><em>${r.tally[id]}</em></div>`).join("");
     return `${head}<div class="itally">${rows || ""}</div>`;
   }
   if (st === "guess") {
-    if (p.guesser === me) return `<div class="ititle">You're out! Guess the word</div><p class="isub">If the others agree it's right, you win.</p>
-      <label class="il">Your guess<input id="iGuess" maxlength="24" autocomplete="off"></label><button class="btn" id="iGuessGo">Submit guess</button>`;
-    return `<div class="ititle">${esc(nick(p.guesser))} is guessing the word</div><p class="isub">They were the imposter. Waiting...</p>`;
+    if (p.guesser === me) return `<div class="ititle">Je ligt eruit! Raad het woord</div><p class="isub">Als de anderen je antwoord goedkeuren, win je.</p>
+      <label class="il">Jouw antwoord<input id="iGuess" maxlength="24" autocomplete="off"></label><button class="btn" id="iGuessGo">Antwoord versturen</button>`;
+    return `<div class="ititle">${esc(nick(p.guesser))} raadt het woord</div><p class="isub">Dit was de imposter. Even wachten...</p>`;
   }
   if (st === "approve") {
     const mine = p.me?.role === "regular" && p.me.word;
     return `<div class="ititle">${esc(nick(p.guesser))} guessed:</div><div class="iguess">${esc(p.guess)}</div>
-      ${p.canApprove ? `<p class="isub">${mine ? `The word was <b>${esc(mine)}</b>. ` : ""}Is the guess correct? (Close words and spelling mistakes are up to you.)</p><div class="iyn"><button class="btn" data-ap="1">Correct</button><button class="btn ghost" data-ap="0">Wrong</button></div>` : `<p class="isub">${p.guesser === me ? "Everyone is deciding if your guess is right..." : "Waiting for the others..."}</p>`}`;
+      ${p.canApprove ? `<p class="isub">${mine ? `Het woord was <b>${esc(mine)}</b>. ` : ""}Klopt het antwoord? Jullie bepalen of een bijna goed antwoord telt.</p><div class="iyn"><button class="btn" data-ap="1">Goed</button><button class="btn ghost" data-ap="0">Fout</button></div>` : `<p class="isub">${p.guesser === me ? "De anderen beoordelen je antwoord..." : "Wachten op de anderen..."}</p>`}`;
   }
   if (st === "verdict") {
     const v = p.verdict;
-    return `<div class="ititle">${v.ok ? "Guess accepted" : v.timeout ? "No guess" : "Guess rejected"}</div><p class="isub">${v.timeout ? "Time ran out." : `${v.yes} correct, ${v.no} wrong.`}</p>`;
+    return `<div class="ititle">${v.ok ? "Antwoord goedgekeurd" : v.timeout ? "Geen antwoord" : "Antwoord afgekeurd"}</div><p class="isub">${v.timeout ? "De tijd is om." : `${v.yes} correct, ${v.no} fout.`}</p>`;
   }
   if (st === "done") {
     const W = p.winners || [];
-    return `<div class="ititle">${p.side === "players" ? "The players win!" : "The imposters win!"}</div>
+    return `<div class="ititle">${p.side === "players" ? "De spelers winnen!" : "De imposters winnen!"}</div>
       ${chips(W, id => chip(id, "win"))}
-      <div class="isub">The word was <b>${esc(p.secret)}</b></div>
+      <div class="isub">Het woord was <b>${esc(p.secret)}</b></div>
       <div class="isub">Imposter${p.imps.length > 1 ? "s" : ""}: <b>${p.imps.map(id => esc(nick(id))).join(", ")}</b></div>
-      <button class="btn" id="iClose">Close</button>`;
+      <button class="btn" id="iClose">Sluiten</button>`;
   }
   return "";
 }

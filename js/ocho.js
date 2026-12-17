@@ -5,19 +5,20 @@ const SYM = { skip: "\u2298", reverse: "\u21C4", draw2: "+2", draw4: "+4", xray:
 const CHAOS = ["deadred", "ghost", "thief", "poison"];
 const isWildFolder = c => c.c === "wild" || CHAOS.includes(c.k);
 const cardSrc = c => `/games/Ocho/${isWildFolder(c) ? "Wild" : cap(c.c)}/${encodeURIComponent(CN[c.k] || c.k)}.png`;
-const cardName = c => (isWildFolder(c) ? "" : cap(c.c) + " ") + (CN[c.k] || c.k);
+const kleur = c => ({ red:"Rood", blue:"Blauw", green:"Groen", yellow:"Geel", wild:"Joker" })[c] || c;
+const cardName = c => (isWildFolder(c) ? "" : kleur(c.c) + " ") + ({ skip:"Overslaan", reverse:"Omkeren", draw2:"+2", draw4:"+4", shield:"Schild" }[c.k] || CN[c.k] || c.k);
 const cardHtml = (c, cls = "", attrs = "") => `<div class="card c-${c.c} ${cls}" ${attrs}>${S.bgSrc ? `<img class="cbg" src="${S.bgSrc}" alt="">` : ""}<div class="face"><span class="${String(SYM[c.k] || c.k).length > 2 ? "w" : ""}">${SYM[c.k] || c.k}</span></div><img class="art" src="${cardSrc(c)}" alt="" onload="this.parentNode.classList.add('ok')" onerror="cardErr(this)"></div>`;
 
 function lastText(l) {
   if (!l) return "";
   const n = nick(l.pid);
-  if (l.type === "play") return `${n} played ${cardName(l.card)}` + (l.card.c === "wild" && l.color ? ` \u2192 colour is now ${cap(l.color)}` : "");
-  if (l.type === "timeout") return `${n} ran out of time and drew ${l.n}`;
-  return `${n} drew ${l.n} card${l.n > 1 ? "s" : ""}`;
+  if (l.type === "play") return `${n} speelde ${cardName(l.card)}` + (l.card.c === "wild" && l.color ? ` \u2192 kleur is nu ${kleur(l.color)}` : "");
+  if (l.type === "timeout") return `${n} was te laat en pakte ${l.n}`;
+  return `${n} pakte ${l.n} kaart${l.n > 1 ? "en" : ""}`;
 }
 
 // Cards someone had to take because of the last move ("Sam takes 6"), shown under the table text.
-const drawText = p => (p.draws && p.last && p.last.type === "play" && p.draws.seq > p.last.seq ? " \u00b7 " + p.draws.items.map(i => `${nick(i.pid)} takes ${i.n}`).join(", ") : "");
+const drawText = p => (p.draws && p.last && p.last.type === "play" && p.draws.seq > p.last.seq ? " \u00b7 " + p.draws.items.map(i => `${nick(i.pid)} pakt ${i.n}`).join(", ") : "");
 const tmHtml = on => `<div class="tm ${on ? "" : "off"}">${on ? '<i class="tbar"></i>' : ""}</div>`;
 const backHtml = () => `<div class="card back ${S.bgSrc ? "ok" : ""}">${S.bgSrc ? `<img class="cbg" src="${S.bgSrc}" alt="">` : ""}<span>Ocho</span></div>`;
 // Opponent hands: held like real cards. Side players hold a whole fan that leans towards the middle (SIDE_LEAN: 0 = straight like yours, 1 = fully sideways);
@@ -55,17 +56,17 @@ function mateHtml(hand) {
 const RC = ["green", "yellow", "red", "blue"];
 function sceneInner(ids, winners, left) {
   const n = ids.length, W = [].concat(winners), isW = id => W.includes(id);
-  return `<div class="won">${W.map(w => esc(nick(w))).join(" &amp; ")} won!</div><div class="fanres">${ids.map((id, i) => `<div class="rc ${isW(id) ? "win" : "c-" + RC[i % 4]}" style="--r:${((i - (n - 1) / 2) * 7).toFixed(1)}deg"><b>${esc(nick(id))}</b>${avatar(player(id), 44)}${left ? `<em>${isW(id) ? "0" : "-" + (left[id] ?? "?")}</em>` : ""}${isW(id) ? '<u class="medal">&#9733;</u>' : ""}</div>`).join("")}</div>`;
+  return `<div class="won">${W.map(w => esc(nick(w))).join(" &amp; ")} wint!</div><div class="fanres">${ids.map((id, i) => `<div class="rc ${isW(id) ? "win" : "c-" + RC[i % 4]}" style="--r:${((i - (n - 1) / 2) * 7).toFixed(1)}deg"><b>${esc(nick(id))}</b>${avatar(player(id), 44)}${left ? `<em>${isW(id) ? "0" : "-" + (left[id] ?? "?")}</em>` : ""}${isW(id) ? '<u class="medal">&#9733;</u>' : ""}</div>`).join("")}</div>`;
 }
 function endHtml(p) {
   const W = p.winners || [p.winner], ids = [...W, ...p.order.map(o => o.id).filter(id => !W.includes(id))];
-  if (S.endStage === 0) return `<div class="endwrap" data-next="1">${sceneInner(ids, W, Object.fromEntries(p.order.map(o => [o.id, o.count])))}<small>Tap to continue</small></div>`;
-  return `<div class="gover"><div class="modal res"><button class="xclose" id="gClose" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M5 5l14 14M19 5L5 19"/></svg></button><div class="rtitle">${W.map(w => esc(nick(w))).join(" &amp; ")} won</div><div class="rrow">${ids.map(id => p.order.find(o => o.id === id)).map(o => `<div class="rp ${W.includes(o.id) ? "w" : ""}">${avatar(player(o.id), 64, W.includes(o.id) ? "ring" : "")}<b>${player(o.id)?.wins ?? 0}</b><span>WINS</span></div>`).join("")}</div></div></div>`;
+  if (S.endStage === 0) return `<div class="endwrap" data-next="1">${sceneInner(ids, W, Object.fromEntries(p.order.map(o => [o.id, o.count])))}<small>Tik om verder te gaan</small></div>`;
+  return `<div class="gover"><div class="modal res"><button class="xclose" id="gClose" aria-label="Sluiten"><svg viewBox="0 0 24 24"><path d="M5 5l14 14M19 5L5 19"/></svg></button><div class="rtitle">${W.map(w => esc(nick(w))).join(" &amp; ")} wint</div><div class="rrow">${ids.map(id => p.order.find(o => o.id === id)).map(o => `<div class="rp ${W.includes(o.id) ? "w" : ""}">${avatar(player(o.id), 64, W.includes(o.id) ? "ring" : "")}<b>${player(o.id)?.wins ?? 0}</b><span>WINS</span></div>`).join("")}</div></div></div>`;
 }
 
 /* ---- table: the shell is built once, then everything is updated in place (no innerHTML rebuilds = no flicker/lag) ---- */
-const gshell = () => `<div class="gtop"><button class="round" id="gMin" aria-label="Minimize">&#8249;</button><b id="gTitle"></b><small class="ver">build 14</small><button class="round" id="gChatBtn" aria-label="Chat"><svg viewBox="0 0 24 24"><path d="M4 5h16v11H9l-5 4V5Z"/></svg></button><span class="gdir" id="gDir" title="Direction"></span></div>
-<div class="stage" id="stage"><div id="seats"></div><div class="center"><div class="pend" id="pend">+2</div><div class="piles"><button class="pile" id="drawPile" aria-label="Draw card">${backHtml()}</button><div class="pilebox" id="pilebox"></div></div><div class="ctag" id="ctag" hidden></div><div class="status" id="status"></div><div class="gline" id="gline"></div></div></div>
+const gshell = () => `<div class="gtop"><button class="round" id="gMin" aria-label="Minimaliseren">&#8249;</button><b id="gTitle"></b><small class="ver">versie 15</small><button class="round" id="gChatBtn" aria-label="Chat"><svg viewBox="0 0 24 24"><path d="M4 5h16v11H9l-5 4V5Z"/></svg></button><span class="gdir" id="gDir" title="Richting"></span></div>
+<div class="stage" id="stage"><div id="seats"></div><div class="center"><div class="pend" id="pend">+2</div><div class="piles"><button class="pile" id="drawPile" aria-label="Kaart pakken">${backHtml()}</button><div class="pilebox" id="pilebox"></div></div><div class="ctag" id="ctag" hidden></div><div class="status" id="status"></div><div class="gline" id="gline"></div></div></div>
 <div class="mine-area"><div class="hand" id="hand"></div><div class="me" id="me"><div class="tmw"></div><div class="avw"></div><span class="mn"></span></div></div>
 <div id="govs"></div>`;
 function resetTable() { $("#gBody").innerHTML = ""; S.hEls = new Map(); S.pEls = new Map(); S.sEls = new Map(); S.opt = null; S.myFlown = null; S.handInit = false; S.wasMine = false; }
@@ -116,11 +117,11 @@ function updSeats(p, opps, live) {
 function openHandSheet(pid) {
   const p = S.data?.play, o = p?.order.find(x => x.id === pid); if (!o) return;
   const mate = (p.mates || []).includes(pid), cards = mate ? (p.mateHands?.[pid] || []) : (p.reveals[pid] || []), unknown = o.count - cards.length;
-  openSheet(`<div class="modal"><div class="gtop2">${avatar(player(pid), 44)}<b>${esc(nick(pid))}${mate ? " (teammate)" : ""}</b></div>
-    <div class="set-l">${o.count} card${o.count === 1 ? "" : "s"}${mate ? "" : ` \u00b7 ${cards.length} seen`}</div>
-    ${cards.length ? `<div class="hv">${cards.map(c => `<div class="hvc">${cardHtml(c)}<small>${esc(cardName(c))}</small></div>`).join("")}</div>` : `<p class="hint">No cards revealed yet. Play an X-Ray to peek at this hand.</p>`}
-    ${unknown > 0 && cards.length ? `<p class="hint">+ ${unknown} unknown</p>` : ""}
-    <button class="btn" data-x="1">Close</button></div>`, "center");
+  openSheet(`<div class="modal"><div class="gtop2">${avatar(player(pid), 44)}<b>${esc(nick(pid))}${mate ? " (teamgenoot)" : ""}</b></div>
+    <div class="set-l">${o.count} kaart${o.count === 1 ? "" : "en"}${mate ? "" : ` \u00b7 ${cards.length} gezien`}</div>
+    ${cards.length ? `<div class="hv">${cards.map(c => `<div class="hvc">${cardHtml(c)}<small>${esc(cardName(c))}</small></div>`).join("")}</div>` : `<p class="hint">Nog geen kaarten zichtbaar. Speel een X-Ray om te kijken.</p>`}
+    ${unknown > 0 && cards.length ? `<p class="hint">+ ${unknown} onbekend</p>` : ""}
+    <button class="btn" data-x="1">Sluiten</button></div>`, "center");
   $("#sheet").onclick = e => { if (e.target === $("#sheet") || e.target.closest("[data-x]")) closeSheet(); };
 }
 
@@ -175,14 +176,14 @@ function updOverlays(p) {
   const key = [S.pick, p.status, S.endStage].join("|");
   if (S.ovKey === key) return;
   S.ovKey = key;
-  $("#govs").innerHTML = `${S.pick ? `<div class="gover" data-col=""><div class="pick4">${["red", "yellow", "green", "blue"].map(c => `<button class="c-${c}" data-col="${c}" aria-label="${c}"></button>`).join("")}<div class="pcard">${cardHtml(p.hand.find(x => x.id === S.pick) || p.top)}</div></div><div class="sheet-title">Pick a color</div></div>` : ""}${p.status === "done" ? endHtml(p) : ""}`;
+  $("#govs").innerHTML = `${S.pick ? `<div class="gover" data-col=""><div class="pick4">${["red", "yellow", "green", "blue"].map(c => `<button class="c-${c}" data-col="${c}" aria-label="${c}"></button>`).join("")}<div class="pcard">${cardHtml(p.hand.find(x => x.id === S.pick) || p.top)}</div></div><div class="sheet-title">Kies een kleur</div></div>` : ""}${p.status === "done" ? endHtml(p) : ""}`;
 }
 
 function renderGame() {
   const p = S.data?.play, g = $("#game");
   if (!p || S.gameHidden) { g.hidden = true; return; }
   g.hidden = false;
-  g.classList.toggle("imp", p.type === "imposter"); if (p.type === "imposter") return renderImp();
+  g.classList.toggle("imp", p.type === "imposter"); g.classList.toggle("bbb", p.type === "bimbam"); if (p.type === "pesten") return renderPesten(); if (p.type === "imposter") return renderImp(); if (p.type === "bimbam") return renderBbb();
   if (!$("#stage")) { resetTable(); $("#gBody").innerHTML = gshell(); S.ovKey = null; }
   const live = p.status === "play", myTurn = live && p.turn === S.me;
   const mi = Math.max(0, p.order.findIndex(o => o.id === S.me));
@@ -192,14 +193,14 @@ function renderGame() {
     S.endGid = p.gid; S.endStage = 0; clearTimeout(S.endT); confetti();
     S.endT = setTimeout(() => { if (S.endStage === 0) { S.endStage = 1; renderGame(); } }, 3500);
   }
-  $("#gTitle").textContent = ["Ocho", p.mode === "chaotic" && "Chaotic", p.mode === "custom" && "Custom", p.team && (p.teamMode || "2v2"), p.blitz && "\u26a1"].filter(Boolean).join(" ");
+  $("#gTitle").textContent = ["Ocho", p.mode === "chaotic" && "Chaotisch", p.mode === "custom" && "Aangepast", p.team && (p.teamMode || "2v2"), p.blitz && "\u26a1"].filter(Boolean).join(" ");
   $("#gDir").innerHTML = p.dir > 0 ? "&#8635;" : "&#8634;";
   updSeats(p, opps, live);
   updPile(p);
   const pend = $("#pend"); pend.textContent = "+" + p.pending; pend.style.visibility = p.pending ? "visible" : "hidden";
   $("#drawPile").classList.toggle("can", myTurn);
   const st = $("#status");
-  st.textContent = !live ? "" : myTurn ? (p.pending ? `Stack a +2 / +4, play a Shield, or take ${p.pending}` : "Your turn") : `${nick(p.turn)}'s turn`;
+  st.textContent = !live ? "" : myTurn ? (p.reflect ? `Speel een schild of pak ${p.pending} kaarten` : p.pending ? `Speel +2, +4 of een schild, of pak ${p.pending}` : "Jij bent aan de beurt") : `${nick(p.turn)} is aan de beurt`;
   st.classList.toggle("mine", myTurn);
   if (myTurn && !S.wasMine) turnBanner(true); else if (!myTurn) turnBanner(false);
   if (myTurn && !S.wasMine && !REDUCED) st.animate([{ scale: .6, opacity: 0 }, { scale: 1.15, opacity: 1, offset: .6 }, { scale: 1 }], { duration: 420, easing: "ease-out" });
@@ -207,7 +208,7 @@ function renderGame() {
   $("#gline").textContent = lastText(p.last) + drawText(p);
   $("#pilebox").classList.toggle("drop", !!S.sel);
   const ct = $("#ctag"), wild = p.top.c === "wild";
-  ct.hidden = !wild; if (wild) { ct.textContent = "Colour: " + cap(p.color); ct.style.background = FXC[p.color]; ct.style.color = p.color === "yellow" ? "#222" : "#fff"; }
+  ct.hidden = !wild; if (wild) { ct.textContent = "Kleur: " + kleur(p.color); ct.style.background = FXC[p.color]; ct.style.color = p.color === "yellow" ? "#222" : "#fff"; }
   updHand(p, myTurn);
   updMe(myTurn, p.order[mi]?.poison);
   updOverlays(p);
@@ -218,7 +219,7 @@ function renderGame() {
 }
 
 $("#game").onclick = e => {
-  const p = S.data?.play; if (!p || p.type === "imposter") return;
+  const p = S.data?.play; if (!p || p.type === "pesten" || p.type === "imposter" || p.type === "bimbam") return;
   if (e.target.closest("#gcomp")) return;
   const myTurn = p.status === "play" && p.turn === S.me;
   if (e.target.closest("[data-next]")) { S.endStage = 1; return renderGame(); }
@@ -231,7 +232,7 @@ $("#game").onclick = e => {
     return playCard(S.pick, col.dataset.col);
   }
   if (e.target.closest("#drawPile")) {
-    if (!myTurn) return toast("Not your turn");
+    if (!myTurn) return toast("Je bent niet aan de beurt");
     if (!REDUCED) $("#drawPile").animate([{ scale: .9 }, { scale: 1 }], { duration: 220, easing: "cubic-bezier(.2,1.6,.4,1)" });
     return gameAct({ type: "draw" });
   }
@@ -246,9 +247,9 @@ $("#game").onclick = e => {
   if (seat) return openHandSheet(seat.dataset.pid);
   const cd = e.target.closest("#hand [data-c]");
   if (cd) {
-    if (!myTurn) { shake(cd); return toast("Not your turn"); }
+    if (!myTurn) { shake(cd); return toast("Je bent niet aan de beurt"); }
     const c = p.hand.find(x => x.id === +cd.dataset.c);
-    if (!c || !p.playable.includes(c.id)) { shake(cd); return toast("You can't play that card"); }
+    if (!c || !p.playable.includes(c.id)) { shake(cd); return toast("Die kaart mag nu niet"); }
     if (S.sel !== c.id) { S.sel = c.id; return renderGame(); }
     if (c.c === "wild") { S.pick = c.id; return renderGame(); }
     return playCard(c.id);
@@ -339,7 +340,7 @@ function turnBanner(show) {
   clearTimeout(S.tbT); let b = $("#turnBanner");
   if (!show) { if (b) b.remove(); return; }
   if (!b) { b = document.createElement("div"); b.id = "turnBanner"; $("#game").appendChild(b); }
-  b.textContent = "Your turn";
+  b.textContent = "Jij bent aan de beurt";
   if (!REDUCED) b.animate([{ translate: "0 -34px", opacity: 0 }, { translate: "0 0", opacity: 1 }], { duration: 280, easing: "cubic-bezier(.2,1.4,.4,1)" });
   S.tbT = setTimeout(() => { if (!b.isConnected) return; b.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 250 }).onfinish = () => b.remove(); }, 4750); // gone after 5s at the latest
 }
@@ -373,7 +374,7 @@ function landFx(c, color) {
   const box = $("#pilebox")?.getBoundingClientRect(); if (!box) return;
   const [x, y] = mid(box), col = FXC[color] || FXC[c.c] || "#fff";
   ring(x, y, col);
-  if (c.c === "wild") { popText(x, y - 92, "\u2192 " + cap(color || "wild").toUpperCase(), col, 26); wash(x, y, col); sparks(x, y, RAINBOW, 16, 100); setTimeout(() => ring(x, y, col, 3.6, 650), 90); }
+  if (c.c === "wild") { popText(x, y - 92, "\u2192 " + kleur(color || "wild").toUpperCase(), col, 26); wash(x, y, col); sparks(x, y, RAINBOW, 16, 100); setTimeout(() => ring(x, y, col, 3.6, 650), 90); }
   else sparks(x, y, [col, "#fff"], 9, 70);
   if (["draw2", "draw4", "deadred"].includes(c.k)) $("#stage")?.animate([{ translate: "0 0" }, { translate: "-7px 2px" }, { translate: "6px -2px" }, { translate: "-4px 1px" }, { translate: "0 0" }], { duration: 360 });
   if (c.k === "reverse") $("#gDir")?.animate([{ rotate: "0deg", scale: 1 }, { rotate: "360deg", scale: 1.7, offset: .5 }, { rotate: "720deg", scale: 1 }], { duration: 700, easing: "ease-in-out" });
@@ -419,7 +420,7 @@ function spinWheel(f) {
   const total = 14 + Math.floor(Math.random() * n), start = (((li - total) % n) + n) % n;
   w.hidden = false;
   let k = 0;
-  const show = (i, final) => { w.innerHTML = `<div class="modal center-t"><div class="sheet-title">Blue Ghost picks...</div>${avatar(player(ids[i]), 96, final ? "ring" : "")}<div class="nm">${esc(nick(ids[i]))}</div></div>`; };
+  const show = (i, final) => { w.innerHTML = `<div class="modal center-t"><div class="sheet-title">Blue Ghost kiest...</div>${avatar(player(ids[i]), 96, final ? "ring" : "")}<div class="nm">${esc(nick(ids[i]))}</div></div>`; };
   const step = () => {
     show((start + k) % n, k === total);
     if (k++ < total) return setTimeout(step, 60 + k * 9);
@@ -460,7 +461,7 @@ function spawnBubble(c) {
   const kids = [...host.children], before = kids.map(k => k.getBoundingClientRect().top);
   const m = document.createElement("div"); m.className = "gm" + (c.from === S.me ? " mine" : "");
   const body = c.type === "sticker" ? `<img class="gms" src="${S.stickerBase}${encodeURIComponent(c.sticker)}" alt="" onerror="stkErr(this)">` : `<div class="gbi">${esc(String(c.text).slice(0, 120))}</div>`;
-  m.innerHTML = `<span class="gmav">${avatar(p, 28)}</span><div class="gmb"><small>${c.from === S.me ? "You" : esc(p?.nick)}</small>${body}</div>`;
+  m.innerHTML = `<span class="gmav">${avatar(p, 28)}</span><div class="gmb"><small>${c.from === S.me ? "Jij" : esc(p?.nick)}</small>${body}</div>`;
   host.appendChild(m);
   if (!REDUCED) {
     kids.forEach((k, i) => { const d = before[i] - k.getBoundingClientRect().top; if (d) k.animate([{ translate: `0 ${d}px` }, { translate: "0 0" }], { duration: 280, easing: "cubic-bezier(.2,.9,.3,1)" }); });
